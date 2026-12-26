@@ -68,7 +68,7 @@ nav .large{grid-column:1/-1}
 .gl{display:flex;width:max-content;border-bottom:1px solid #cfdadf}.gl>b{position:sticky;left:0;z-index:1;width:54px;flex:none;background:#eef3f5;font-size:13px;padding:14px 4px 0;border-right:1px solid #9fb0b8}
 .gl>b.df{background:#fdefc8}.gl svg{display:block;font-size:11px;fill:#14252d}.tete-g{position:sticky;top:0;z-index:2;background:#fff}.tete-g>b{padding-top:3px}
 [hidden]{display:none!important}body{margin:0}
-#etat{background:var(--teinte);padding:10px;text-align:center}.alerte{margin-bottom:8px}#connexion{padding-block:20px}.compte{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:14px}
+.valide{color:#1a9e4b}.suivi{padding-left:18px;line-height:1.8}.sigs{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.sig{border:1px solid var(--trait);border-radius:6px;padding:8px;min-height:92px;display:flex;flex-direction:column;gap:3px;font-size:13px;min-width:0;overflow-wrap:anywhere}.sig strong{font-size:17px}#etat{background:var(--teinte);padding:10px;text-align:center}.alerte{margin-bottom:8px}#connexion{padding-block:20px}.compte{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:14px}
 </style>
 </head>
 <body>
@@ -208,10 +208,11 @@ function calcul(st,ym){
   if(d.getDay()===1)semaines.push({num:semaineISO(d),du:d,au:addJ(d,6),h:0,sup:0,...(sup.report[k]||{retenu:0,reste:0})});
   const w=semaines[semaines.length-1];w.h+=r.HT;w.sup+=sup.semaine[k]||0;
  }
+ const aj=(st.ajust||{})[ym]||{},fixe=k=>aj[k]!==undefined&&aj[k]!==null&&aj[k]!=="";
  const ligne=p.fonction==="ligne",base=+p.base||0,taux=base/173.33,v=c=>+mois[c]||0;
  const c={};
  c.base=base;
- const hsup={};for(const q in sup.tot)hsup[q]=mois[q]===undefined||mois[q]===""?sup.tot[q]:+mois[q];
+ const hsup={};for(const q in sup.tot)hsup[q]=fixe(q)?+aj[q]:mois[q]===undefined||mois[q]===""?sup.tot[q]:+mois[q];
  c.hs30=hsup.hs30*taux*1.30;c.hs55=hsup.hs55*taux*1.55;c.hs60=hsup.hs60*taux*1.60;c.hs100=hsup.hs100*taux*2;
  c.h25=tot.HN*taux*.25;c.h50=tot.DFJ*taux*.5;c.h100=tot.DFN*taux;
  c.ligne=!base||p.localite==="Owendo"?0:LIGNE10.includes(p.localite)?10000:20000;
@@ -230,7 +231,8 @@ function calcul(st,ym){
  const parts=Math.max(1,+p.parts||1);
  c.Q=Math.max(0,S-(c.retraite+c.tcs));c.K=c.Q*.8/parts;
  c.irpp=irppPart(c.K,o.saisi)*(o.xparts?parts:1);
- c.depl=tot.HB*(ligne?833.33:562.5)+tot.TRPT;
+ const autos={depl:tot.HB*(ligne?833.33:562.5)+tot.TRPT,panier:tot.PANIER};
+ c.depl=fixe("depl")?+aj.depl:autos.depl;if(fixe("panier"))tot.PANIER=+aj.panier;
  c.panier=tot.PANIER*2000;
  c.quinzaine=v("quinzaine");c.avance=v("avance");c.retLog=v("logement");c.sycat=v("sycat");
  const def=(k,d)=>mois[k]===undefined||mois[k]===""?(base?d:0):+mois[k];
@@ -239,7 +241,7 @@ function calcul(st,ym){
  c.gains=c.brut+c.depl+c.panier;
  c.retenues=c.cotis+c.tcs+c.irpp+c.quinzaine+c.avance+c.retLog+c.mutuelle+c.sycat+c.acg+c.rentree+c.fas+c.credit;
  c.net=c.gains-c.retenues;
- return{jours,tot,cpt,semaines,conges,anc,c,auto:sup.tot,hsup};
+ return{jours,tot,cpt,semaines,conges,anc,c,auto:sup.tot,hsup,autos};
 }
 
 const GR={train:["Train (Tr)","#0b62b0",""],manoeuvre:["Manœuvre (Mvr)","#d96c00","9 5"],dispo:["Mise à disposition (R.D)","#17803d",""],vehicule:["Voyage en véhicule (V.V)","#7a3fb5",""],travaux:["Train travaux (TT)","#8a3b3b","14 4 3 4"]};
@@ -449,8 +451,103 @@ else if(d.o){st.options[d.o]=t.type==="checkbox"?t.checked:t.value;save();if(t.t
 else if(t.id==="hebdo"){const [y,m,d]=sel.split("-").map(Number),x=new Date(y,m-1,d,12),lundi=addJ(x,-((x.getDay()+6)%7));
  for(let i=0;i<7;i++){const a=st.days[iso(addJ(lundi,i))];if(a)delete a.hebdo}jourSel().hebdo=t.checked;save()}
 else if(t.id==="ferie"){jourSel().ferie=t.checked;save()}});
+// ---- Matricule, page 7 : résumé, signatures, suivi, corrections de primes, PDF ----
+const ETAPES=["agent","admin","referent","departement"];
+function demanderMatricule(id,choix,nom){$("#appli").hidden=true;const c=$("#connexion");c.hidden=false;
+ c.innerHTML=`<form id="fm"><h2>Votre matricule</h2><p class="note">${esc(nom)}, votre matricule sert de signature. Après enregistrement, vous ne pourrez plus le changer.</p><div class="form">${champ("m1","Matricule","text","",'required autocomplete="off"')}${champ("m2","Retapez le matricule","text","",'required autocomplete="off"')}</div><button class="principal">Enregistrer définitivement</button><p><button type="button" id="sortir3">Se déconnecter</button></p><p role="status" class="note"></p></form>`;
+ $("#sortir3").onclick=async()=>{await sb.auth.signOut();location.reload()};
+ $("#fm").onsubmit=async e=>{e.preventDefault();const n=x=>$(x).value.replace(/\s/g,"").toUpperCase(),etat=$("#fm [role=status]");
+  if(n("#m1")!==n("#m2")){etat.textContent="Les deux saisies sont différentes.";return}
+  const r=await sb.rpc("definir_matricule",{p_matricule:n("#m1")});
+  if(r.error){etat.textContent="Matricule refusé : il est incorrect ou déjà utilisé par une autre personne.";return}
+  entrer(id,choix)};
+}
+const signe=(liste,m,e)=>liste.find(x=>x.mois===m&&x.etape===e);
+async function listerAgents(){const s=$("#agent"),v=s.value;let l=[];try{l=ok(await sb.from("signatures").select("user_id,mois,etape").eq("mois",ym))||[]}catch(x){}
+ const marque=a=>{const f=e=>l.some(x=>x.user_id===a.id&&x.etape===e),i=ETAPES.indexOf(mode);return f(mode)?" · signé":f(ETAPES[i-1])?" · à signer":""};
+ s.innerHTML='<option value="">Choisir un agent</option>'+agents.map(a=>`<option value="${esc(a.id)}">${esc(a.nom||"Sans nom")}${marque(a)}</option>`).join("");s.value=v;s.dataset.mois=ym}
+
+// Chiffres de la page 7 (quantités seulement). Mois verrouillé : fiche figée à la signature du référent.
+function bilan(){const fige=(signe(sigs,ym,"referent")||{}).fiche;
+ const x=fige?{...st,profil:{...st.profil,fonction:fige.fonction,localite:fige.localite},mois:{...st.mois,[ym]:{...(st.mois[ym]||{}),...((fige.hs||{})[ym]||{})}}}:st;
+ const R=calcul(x,ym),t=R.tot,n=c=>R.jours.filter(j=>j.r[c]>0).length,P=periode(ym),a=ajusts[ym]||{},f=k=>a[k]!==null&&a[k]!==undefined?" *":"";
+ return{periode:`Période de paie du ${court(P[0])} au ${court(P[P.length-1])}`,R,fonction:x.profil.fonction==="ligne"?"Conducteur de ligne":"Conducteur de manœuvre",localite:x.profil.localite,
+  corrige:["hs30","hs55","hs60","hs100","depl","panier"].some(k=>f(k)),
+  lignes:[["Heures travaillées (HT)",H(t.HT)],["Heures de nuit (HN)",H(t.HN)],["Dim./férié jour (DFJ)",H(t.DFJ)],["Dim./férié nuit (DFN)",H(t.DFN)],
+   ["Heures sup 30 %"+f("hs30"),H(R.hsup.hs30)],["Heures sup 55 %"+f("hs55"),H(R.hsup.hs55)],["Heures sup 60 %"+f("hs60"),H(R.hsup.hs60)],["Heures sup 100 %"+f("hs100"),H(R.hsup.hs100)],
+   ["Temps hors résidence (HB)",H(t.HB)],["Manœuvre (MVRE)",H(t.MVRE)],["Kilomètres (KM)",F(t.KM)],["Jours de transport (TRPT)",String(n("TRPT"))],
+   ["Jours avec prime de vigilance (PVT)",String(n("PVT"))],["Jours avec prime de fonction",String(n("FONCTION"))],["Paniers"+f("panier"),String(t.PANIER)],["Déplacement (FCFA)"+f("depl"),F(R.c.depl)]]}}
+
+function completer(){
+ const s=$("#agent");if(mode!=="agent"&&s.dataset.mois!==ym)listerAgents();
+ if(vue!==7)return;
+ const v=$("#vue"),suivi=ETAPES.map(e=>{const g=signe(sigs,ym,e);return `<li>${ROLES[e]} : ${g?'<strong class="valide">✓ validé</strong>':'<span class="note">en attente</span>'}</li>`}).join("");
+ v.querySelector("h2").insertAdjacentHTML("afterend",`<p><strong>${esc(cible.nom)}</strong></p><h3>Suivi du dossier de ${esc(titreMois(ym))}</h3><ul class="suivi">${suivi}</ul>`);
+ const b=bilan(),etape=mode==="agent"?"agent":mode,i=ETAPES.indexOf(etape),tour=!signe(sigs,ym,etape)&&(!i||signe(sigs,ym,ETAPES[i-1]));
+ const cases=ETAPES.map(e=>{const g=signe(sigs,ym,e);return `<div class="sig"><b>${ROLES[e]}</b>${g?`<span>Validé et attesté par ${esc(g.nom)}</span><strong>${esc(g.matricule)}</strong><small>${new Date(g.signe_le).toLocaleDateString("fr-FR")}</small>`:'<span class="note">En attente de signature</span>'}</div>`}).join("");
+ let corr7="";
+ if(mode==="admin"&&!bloque(ym)){const a=ajusts[ym]||{},R=b.R,champA=(k,l,auto)=>champ("aj-"+k,l,"number",a[k]??"",`min="0" step="${k==="panier"?1:"any"}" inputmode="decimal" placeholder="Auto : ${auto}"`);
+  corr7=`<h3>Corriger les primes</h3><p class="note">Laissez une case vide pour garder le calcul automatique. L’agent est alerté et ne peut plus modifier les valeurs saisies ici.</p><div class="form">${["30","55","60","100"].map(t=>champA("hs"+t,`Heures sup ${t} % (en heures)`,Math.round(R.auto["hs"+t]*100)/100)).join("")}${champA("depl","Déplacement (FCFA)",Math.round(R.autos.depl))}${champA("panier","Nombre de paniers",R.autos.panier)}</div><button class="principal" id="aj-ok">Enregistrer les corrections</button>`}
+ v.insertAdjacentHTML("beforeend",`${mode!=="agent"&&!cible.fiche?'<p class="avert">Cet agent doit ouvrir l’application une fois pour transmettre sa fonction et sa localité. Les chiffres ci-dessous sont provisoires.</p>':""}
+<h3>Résumé des heures et des primes</h3><p class="note">${b.periode} · ${b.fonction} · ${esc(b.localite||"")}</p>${lignes(b.lignes)}${b.corrige?'<p class="note">* Valeur fixée par l’administrateur contrôle.</p>':""}${corr7}
+<h3>Signatures</h3><div class="sigs">${cases}</div>
+${tour?`<button class="principal" id="signer">Signer et valider avec mon matricule (${esc(moi.matricule)})</button>`:""}
+<div class="rangee"><button id="pdf7">Télécharger en PDF</button><button id="mail7">Envoyer par e-mail</button></div><p id="msg7" role="status" class="note"></p>`);
+}
+
+function pdf7(){const b=bilan(),{lignes:L,m,y}=segments(),d=new window.jspdf.jsPDF({unit:"mm",format:"a4"});
+ const txt=(s,x,Y,o)=>d.text(propre(s).replace(/✓/g,""),x,Y,o),font=(g,n)=>{d.setFont("helvetica",g?"bold":"normal");d.setFontSize(n)};
+ font(1,13);txt("Drivers Pay Forecast - Calendrier de "+titreMois(ym),105,10,{align:"center"});
+ font(0,8.5);txt(`${cible.nom}  |  ${b.fonction}  |  ${b.localite||""}`,105,15,{align:"center"});
+ const X0=22,W=176,gx2=min=>X0+min/1440*W;
+ const voies=L.map(items=>{const fins=[];return[items.slice().sort((p,q)=>p.a-q.a).map(it=>{let v=fins.findIndex(f=>f<=it.a-60);if(v<0)v=fins.length;fins[v]=it.b;return{it,v}}),Math.max(1,fins.length)]});
+ const total=voies.reduce((t,v)=>t+v[1],0),u=Math.min(6,168/total);let Y=23;
+ font(0,5.5);for(let h=0;h<=24;h++)txt(pad(h)+"h",gx2(h*60),Y-1.2,{align:"center"});
+ const haut=Y,bas=Y+total*u;
+ for(let h=0;h<=24;h++){d.setDrawColor(h%6?222:160);d.setLineWidth(.1);d.line(gx2(h*60),haut,gx2(h*60),bas)}
+ voies.forEach(([items,n],i)=>{const date=new Date(y,m-1,i+1,12);font(date.getDay()===0,6);txt(`${date.toLocaleDateString("fr-FR",{weekday:"short"}).slice(0,3)} ${i+1}`,9,Y+u*n/2+1);
+  d.setDrawColor(190);d.setLineWidth(.1);d.line(9,Y,X0+W,Y);
+  if(!items.length){const note=((st.days[iso(date)]||{}).services||[]).filter(s=>s.type==="repos"||s.type==="conge").map(s=>SERV[s.type][0]).join(", ");if(note){font(0,5.5);d.setTextColor(120);txt(note,X0+2,Y+u/2+1);d.setTextColor(0)}}
+  for(const {it,v} of items){const c=GR[it.s.type][1],x1=gx2(it.a),x2=gx2(it.b),yy=Y+v*u+u*.68;
+   d.setDrawColor(c);d.setLineWidth(.8);d.setLineDashPattern(GR[it.s.type][2]?GR[it.s.type][2].split(" ").map(z=>z*.25):[],0);d.line(x1,yy,x2,yy);d.setLineDashPattern([],0);
+   if(it.s.type==="dispo"){d.setLineWidth(.2);for(let x=x1,k=1;x<x2-.01;x+=1.4,k=-k)d.line(x,yy-1.2-k*.35,Math.min(x+1.4,x2),yy-1.2+k*.35)}
+   font(0,4.8);
+   if(it.g&&it.s.de)txt(it.s.de,x1+.4,yy-.8);if(it.d&&it.s.a)txt(it.s.a,x2-.4,yy-.8,{align:"right"});
+   if(it.num&&it.s.num){font(1,4.8);txt(String(it.s.num),(x1+x2)/2,yy-.8,{align:"center"})}
+   if(it.sort)txt(">",x2+.6,yy+.8);if(it.entre)txt(">",x1-1.6,yy+.8)}
+  Y+=u*n});
+ d.setDrawColor(150);d.line(9,Y,X0+W,Y);Y+=4;
+ let x=9;font(0,6);for(const [t,g] of Object.entries(GR)){d.setDrawColor(g[1]);d.setLineWidth(.8);d.setLineDashPattern(g[2]?g[2].split(" ").map(z=>z*.25):[],0);d.line(x,Y-1,x+7,Y-1);d.setLineDashPattern([],0);txt(g[0],x+8,Y);x+=38}
+ Y+=6;font(1,9);txt("Résumé des heures et des primes",9,Y);font(0,6.5);txt(b.periode+(b.corrige?"  -  * fixé par l'administrateur contrôle":""),201,Y,{align:"right"});Y+=4.5;
+ b.lignes.forEach(([a,v],i)=>{const cx=i<8?9:108,cy=Y+(i%8)*4;font(0,7.5);txt(a,cx,cy);font(1,7.5);txt(v,cx+91,cy,{align:"right"});d.setDrawColor(225);d.setLineWidth(.1);d.line(cx,cy+1,cx+91,cy+1)});
+ Y+=33;
+ ETAPES.forEach((e,i)=>{const g=signe(sigs,ym,e),cx=9+i*48.2;d.setDrawColor(90);d.setLineWidth(.3);d.rect(cx,Y,46.5,24);font(1,7);txt(ROLES[e],cx+2,Y+4);
+  if(g){font(0,6.3);const l=d.splitTextToSize(propre("Validé et attesté par "+g.nom),42.5);d.text(l,cx+2,Y+9);font(1,10);txt(g.matricule,cx+2,Y+19);font(0,6);txt(new Date(g.signe_le).toLocaleDateString("fr-FR"),cx+44.5,Y+22,{align:"right"})}});
+ return d}
+const nomPdf=()=>`calendrier-${String(cible.nom).replace(/[^\p{L}\p{N}]+/gu,"-")}-${ym}.pdf`;
+
+document.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;const dit=m=>{const x=$("#msg7");if(x)x.textContent=m};
+ if(b.id==="signer"){
+  if(mode==="referent"&&!confirm("Après votre signature, ni l’agent ni l’administrateur contrôle ne pourront plus modifier ce mois. Signer ?"))return;
+  b.disabled=true;await vider();
+  const r=await sb.rpc("signer",{p_user:cible.id,p_mois:ym});
+  await charger({id:cible.id,nom:cible.nom});rendu();if(mode!=="agent")listerAgents();
+  dit(r.error?"Signature non enregistrée : vérifiez que l’étape précédente est toujours validée.":"Signature enregistrée.")}
+ else if(b.id==="aj-ok"){const l={user_id:cible.id,mois:ym};let plein=false;
+  for(const k of ["hs30","hs55","hs60","hs100","depl","panier"]){const t=$("#aj-"+k).value.trim();l[k]=t===""?null:k==="panier"?Math.round(+t):+t;if(t!=="")plein=true}
+  const r=plein?await sb.from("ajustements").upsert(l):await sb.from("ajustements").delete().eq("user_id",cible.id).eq("mois",ym);
+  await charger({id:cible.id,nom:cible.nom});rendu();listerAgents();dit(r.error?"Correction refusée : vérifiez les valeurs, ou le mois est déjà verrouillé.":"Corrections enregistrées et signalées à l’agent.")}
+ else if(b.id==="pdf7"||b.id==="mail7"){
+  if(!window.jspdf){dit("Le module PDF n’est pas chargé. Vérifiez la connexion puis rouvrez l’application.");return}
+  try{const d=pdf7();
+   if(b.id==="mail7"){const f=new File([d.output("blob")],nomPdf(),{type:"application/pdf"});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:nomPdf()});dit("");return}
+    d.save(nomPdf());dit("Votre navigateur ne joint pas le fichier automatiquement : le PDF est téléchargé, joignez-le à votre e-mail.")}
+   else{d.save(nomPdf());dit("PDF téléchargé.")}}
+  catch(x){if(x.name!=="AbortError")dit("Le PDF n’a pas été créé. Réessayez.")}}
+});
 // ---- Comptes, rôles, corrections verrouillées et alertes ----
-let sb=null,moi=null,mode="agent",agents=[],cible=null,base={},corr={},miens={},alertes=[],basePrive="",minuterie=null,enCours=Promise.resolve();
+let sb=null,moi=null,mode="agent",agents=[],cible=null,base={},corr={},miens={},alertes=[],basePrive="",baseFiche="",sigs=[],ajusts={},minuterie=null,enCours=Promise.resolve();
 const HEURE=/^\d{2}:\d{2}$/;
 function propreJour(j){const r={services:[]};if(!j||typeof j!=="object")return r;
  for(const s of Array.isArray(j.services)?j.services:[]){if(!s||!Object.prototype.hasOwnProperty.call(SERV,s.type))continue;const x={type:s.type};
@@ -463,15 +560,21 @@ const canon=j=>{const p=propreJour(j);return p.services.length||p.hebdo||p.ferie
 const resume=j=>{const p=propreJour(j);const l=p.services.map(s=>[SERV[s.type][0],s.num,s.de&&s.a?s.de+" → "+s.a:"",s.hd?s.hd+" – "+(s.hf||"?"):""].filter(Boolean).join(" "));if(p.hebdo)l.push("repos hebdomadaire");if(p.ferie!==undefined)l.push(p.ferie?"jour férié":"non férié");return l.join(" ; ")||"aucun service"};
 const dire=(m,erreur)=>{const e=$("#etat");e.textContent=m;e.hidden=!m;e.dataset.erreur=erreur?"1":""};
 const ok=r=>{if(r.error)throw r.error;return r.data};
-const verrou=k=>mode==="agent"&&!!corr[k];
+const ROLES={agent:"Agent",admin:"Administrateur contrôle",referent:"Référent",departement:"Départemental"};
+const bloque=m=>sigs.some(x=>x.mois===m&&x.etape==="referent");
+const jourBloque=k=>bloque(moisDe(new Date(k+"T12:00")));
+const verrou=k=>jourBloque(k)||(mode==="agent"&&!!corr[k]);
+function ficheDe(){const hs={};for(const [m,v] of Object.entries(st.mois||{})){const o={};for(const q of ["hs30","hs55","hs60","hs100"])if(v[q]!==undefined&&v[q]!=="")o[q]=String(v[q]);if(Object.keys(o).length)hs[m]=o}
+ return{fonction:st.profil.fonction,localite:st.profil.localite,hs}}
+const stable=x=>JSON.stringify(x,(k,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort()):v);
 
 async function ecrire(){
- if(!moi||!cible)return;
- const qui=cible.id;
+ if(!moi||!cible||(mode!=="agent"&&mode!=="admin"))return;
+ const qui=cible.id;let ecrit=false;
  try{
   for(const k of new Set([...Object.keys(st.days),...Object.keys(base)])){
-   if(verrou(k)){st.days[k]=propreJour(corr[k]);continue}
-   const n=canon(st.days[k]),a=base[k]||"";if(n===a)continue;
+   if(verrou(k)){if(corr[k]||base[k])st.days[k]=propreJour(corr[k]||JSON.parse(base[k]));else delete st.days[k];continue}
+   const n=canon(st.days[k]),a=base[k]||"";if(n===a)continue;ecrit=true;
    if(mode==="admin"){
     const data=propreJour(st.days[k]);
     ok(await sb.from("corrections").upsert({user_id:qui,jour:k,data,avant:resume(a?JSON.parse(a):null),apres:resume(data)}));corr[k]=data;
@@ -481,47 +584,58 @@ async function ecrire(){
   }
   if(mode==="agent"){const data={profil:st.profil,mois:st.mois,options:st.options},n=JSON.stringify(data);
    if(n!==basePrive){ok(await sb.from("prive").upsert({user_id:moi.id,data}));
-    basePrive=n}}
+    basePrive=n}
+   const f=ficheDe(),nf=stable(f);if(nf!==baseFiche){ok(await sb.from("fiche").upsert({user_id:moi.id,data:f}));baseFiche=nf;ecrit=true}}
+  if(ecrit){sigs=ok(await sb.from("signatures").select("*").eq("user_id",qui))||[];if($("#editeur").hidden)rendu()}
   dire("");
  }catch(e){dire("Non enregistré. Vérifiez votre connexion internet ; touchez ici pour réessayer.",true)}
 }
 const vider=()=>{clearTimeout(minuterie);minuterie=null;enCours=enCours.then(ecrire);return enCours};
-save=()=>{if(mode==="admin")return;clearTimeout(minuterie);minuterie=setTimeout(vider,700)};
+save=()=>{if(mode!=="agent")return;clearTimeout(minuterie);minuterie=setTimeout(vider,700)};
 
 async function charger(agent){
- await enCours;cible=agent;const id=agent.id;
- const [j,c,p,al]=await Promise.all([
+ await enCours;cible=agent;const id=agent.id,soi=mode==="agent";
+ const [j,c,p,al,fi,sg,aj]=await Promise.all([
   sb.from("jours").select("jour,data").eq("user_id",id).order("jour",{ascending:false}).limit(1000),
   sb.from("corrections").select("jour,data").eq("user_id",id).order("jour",{ascending:false}).limit(1000),
-  mode==="agent"?sb.from("prive").select("data").eq("user_id",id).maybeSingle():{data:null},
-  mode==="agent"?sb.from("alertes").select("*").eq("user_id",id).eq("lu",false).order("cree_le",{ascending:false}):{data:[]}]);
- st=vide();miens={};corr={};base={};alertes=ok(al)||[];
+  soi?sb.from("prive").select("data").eq("user_id",id).maybeSingle():{data:null},
+  soi?sb.from("alertes").select("*").eq("user_id",id).eq("lu",false).order("cree_le",{ascending:false}):{data:[]},
+  sb.from("fiche").select("data").eq("user_id",id).maybeSingle(),
+  sb.from("signatures").select("*").eq("user_id",id),
+  sb.from("ajustements").select("*").eq("user_id",id)]);
+ st=vide();miens={};corr={};base={};alertes=ok(al)||[];sigs=ok(sg)||[];ajusts={};for(const r of ok(aj)||[])ajusts[r.mois]=r;st.ajust=ajusts;
  for(const r of ok(j))miens[r.jour]=propreJour(r.data);
  for(const r of ok(c))corr[r.jour]=propreJour(r.data);
  for(const k of new Set([...Object.keys(miens),...Object.keys(corr)])){const v=propreJour(corr[k]||miens[k]);st.days[k]=v;base[k]=canon(v)}
  const d=ok(p);if(d&&d.data){Object.assign(st.profil,d.data.profil);st.mois=d.data.mois||{};st.options={...st.options,...d.data.options}}
- if(mode==="agent")st.profil.nom=moi.nom;
+ const f=ok(fi);baseFiche=f&&f.data?stable(f.data):"";
+ if(!soi){cible={...agent,fiche:f&&f.data};st.profil.nom=agent.nom;if(f&&f.data){st.profil.fonction=f.data.fonction;st.profil.localite=f.data.localite;st.mois=JSON.parse(JSON.stringify(f.data.hs||{}))}}
+ else st.profil.nom=moi.nom;
  basePrive=JSON.stringify({profil:st.profil,mois:st.mois,options:st.options});
+ if(soi)save();
 }
 async function actualiser(){if(!cible||!$("#editeur").hidden)return;await vider();if($("#etat").dataset.erreur)return;try{await charger(cible);rendu()}catch(e){dire("Actualisation impossible. Vérifiez votre connexion.",true)}}
 
 const rendu0=rendu;
 rendu=function(){
- if(!cible){$("#vue").innerHTML=mode==="admin"?'<p class="note">Choisissez un agent dans la liste.</p>':"";return}
+ if(!cible){$("#vue").innerHTML=mode!=="agent"?'<p class="note">Choisissez un agent dans la liste.</p>':"";$("#alertes").innerHTML="";return}
  if(mode==="admin"&&vue!==2&&vue!==7)vue=2;
+ if((mode==="referent"||mode==="departement")&&vue!==7)vue=7;
  rendu0();
+ completer();
  const champNom=$("#vue").querySelector("#p-nom");if(champNom)champNom.readOnly=true;
- if(mode==="admin")$("#vue").querySelectorAll("details").forEach(x=>x.remove());
- document.querySelectorAll(".jour").forEach(b=>{if(corr[b.dataset.jour])b.querySelector("em").insertAdjacentText("beforeend"," 🔒")});
- $("#alertes").innerHTML=mode==="agent"?alertes.map(a=>`<div class="avert alerte"><strong>${esc(a.admin_nom||"Un administrateur")}</strong> a modifié votre calendrier au <strong>${court(new Date(a.jour+"T12:00"))}</strong>, le ${new Date(a.cree_le).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"})}.<br>Avant : ${esc(a.avant)}<br>Après : ${esc(a.apres)}<br><button data-lu="${+a.id}">J’ai lu</button></div>`).join(""):"";
+ if(mode!=="agent"||bloque(ym))$("#vue").querySelectorAll("details").forEach(x=>{if(x.querySelector("[data-deplacer]"))x.remove()});
+ if(mode==="agent")$("#vue").querySelectorAll("[data-m^=\"hs\"]").forEach(n=>{const a=ajusts[ym],q=n.dataset.m;if(a&&a[q]!==null&&a[q]!==undefined){n.value=a[q];n.disabled=true}else if(bloque(ym))n.disabled=true});
+ document.querySelectorAll(".jour").forEach(b=>{if(corr[b.dataset.jour]||jourBloque(b.dataset.jour))b.querySelector("em").insertAdjacentText("beforeend"," 🔒")});
+ $("#alertes").innerHTML=mode==="agent"?alertes.map(a=>`<div class="avert alerte"><strong>${esc(a.admin_nom||"Un administrateur")}</strong> a modifié ${a.objet==="primes"?`vos primes de <strong>${titreMois(a.jour.slice(0,7))}</strong>`:`votre calendrier au <strong>${court(new Date(a.jour+"T12:00"))}</strong>`}, le ${new Date(a.cree_le).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"})}.<br>Avant : ${esc(a.avant)}<br>Après : ${esc(a.apres)}<br><button data-lu="${+a.id}">J’ai lu</button></div>`).join(""):"";
 };
 const editeur0=editeur;
 editeur=function(){editeur0();const el=$("#editeur"),boite=el.querySelector(".boite");
  const [y,m,d]=sel.split("-").map(Number),x=new Date(y,m-1,d,12),lundi=addJ(x,-((x.getDay()+6)%7));
  if(verrou(sel)){el.querySelectorAll("input,select,button:not([data-fermer])").forEach(n=>n.disabled=true);
-  boite.querySelector(".tete").insertAdjacentHTML("afterend",'<p class="avert">🔒 Jour modifié par un administrateur contrôle. Vous ne pouvez pas le changer.</p>')}
- else if(mode==="agent"&&[0,1,2,3,4,5,6].some(i=>(corr[iso(addJ(lundi,i))]||{}).hebdo))el.querySelector("#hebdo").disabled=true;
- if(mode==="admin"){boite.querySelector(".tete").insertAdjacentHTML("afterend",`<p class="avert">Calendrier de <strong>${esc(cible.nom)}</strong>. Toute modification est verrouillée pour l’agent et lui est signalée quand vous touchez « Terminé ».</p>`);
+  boite.querySelector(".tete").insertAdjacentHTML("afterend",`<p class="avert">🔒 ${jourBloque(sel)?"Mois signé par le référent : plus aucune modification n’est possible.":"Jour modifié par un administrateur contrôle. Vous ne pouvez pas le changer."}</p>`);return}
+ if(mode==="agent"&&[0,1,2,3,4,5,6].some(i=>(corr[iso(addJ(lundi,i))]||{}).hebdo))el.querySelector("#hebdo").disabled=true;
+ if(mode==="admin"){boite.querySelector(".tete").insertAdjacentHTML("afterend",`<p class="avert">Calendrier de <strong>${esc(cible.nom)}</strong>. Toute modification est verrouillée pour l’agent, lui est signalée quand vous touchez « Terminé » et annule les signatures du mois.</p>`);
   if(corr[sel])boite.insertAdjacentHTML("beforeend",'<button id="liberer" class="principal">Déverrouiller et rétablir la saisie de l’agent</button>')}
 };
 
@@ -536,7 +650,7 @@ document.addEventListener("visibilitychange",()=>{if(!moi)return;document.visibi
 addEventListener("online",()=>{if(moi)vider()});
 
 function ecran(msg){$("#appli").hidden=true;const c=$("#connexion");c.hidden=false;
- c.innerHTML=`<form id="f"><h2>Connexion</h2><fieldset><legend>Je me connecte en tant que</legend><label class="choix"><input type="radio" name="mode" value="agent" checked>Agent</label><label class="choix"><input type="radio" name="mode" value="admin">Administrateur contrôle</label></fieldset>
+ c.innerHTML=`<form id="f"><h2>Connexion</h2><fieldset><legend>Je me connecte en tant que</legend>${Object.entries(ROLES).map(([v,l],i)=>`<label class="choix"><input type="radio" name="mode" value="${v}" ${i?"":"checked"}>${l}</label>`).join("")}</fieldset>
 <div class="form">${champ("c-nom","Nom de famille (création du compte)","text","",'autocomplete="family-name"')}${champ("c-tel","Numéro de flotte (création du compte)","tel","",'autocomplete="tel"')}${champ("c-mail","Adresse e-mail","email","",'required autocomplete="email"')}${champ("c-mdp","Mot de passe (8 caractères au moins)","password","",'required minlength="8" autocomplete="current-password"')}</div>
 <button class="principal" value="entrer">Se connecter</button><p><button value="creer">Créer mon compte</button></p><p role="status" class="note">${esc(msg||"")}</p></form>`;
  $("#f").onsubmit=async ev=>{ev.preventDefault();const creer=ev.submitter&&ev.submitter.value==="creer",choix=new FormData(ev.target).get("mode");
@@ -547,7 +661,7 @@ function ecran(msg){$("#appli").hidden=true;const c=$("#connexion");c.hidden=fal
    if(v.error){etat.textContent="Vérification impossible. Réessayez.";return}
    if(v.data==="inconnu"){etat.textContent="Inscription refusée : ce nom et ce numéro ne figurent pas dans la liste autorisée.";return}
    if(v.data==="pris"){etat.textContent="Un compte existe déjà à ce nom. Un seul compte est permis par personne.";return}}
-  const r=creer?await sb.auth.signUp({email,password,options:{data:{nom,tel,demande_admin:choix==="admin"}}}):await sb.auth.signInWithPassword({email,password});
+  const r=creer?await sb.auth.signUp({email,password,options:{data:{nom,tel,demande:choix}}}):await sb.auth.signInWithPassword({email,password});
   if(r.error){etat.textContent=creer?"Compte non créé : "+r.error.message:"Connexion refusée. Vérifiez l’e-mail, le mot de passe et internet.";return}
   if(!r.data.session){etat.textContent="Compte créé, mais la confirmation par e-mail est activée. Désactivez-la dans Supabase.";return}
   entrer(r.data.session.user.id,creer?"agent":choix)};
@@ -558,12 +672,12 @@ function attente(){$("#appli").hidden=true;const c=$("#connexion");c.hidden=fals
 }
 async function gestion(msg){const g=$("#gestion");g.hidden=false;
  let l;try{l=ok(await sb.rpc("comptes"))}catch(x){g.innerHTML='<p class="avert">Chargement impossible. Réessayez.</p>';return}
- const wa=c=>"https://wa.me/241"+String(c.tel).replace(/\D/g,"")+"?text="+encodeURIComponent("Drivers Pay Forecast : une inscription au nom de "+c.nom+" a été faite avec l’adresse "+c.email+(c.demande_admin?", avec une demande d’accès Administrateur contrôle":"")+". Si c’est bien vous, répondez OUI. Sinon, répondez NON.");
+ const wa=c=>"https://wa.me/241"+String(c.tel).replace(/\D/g,"")+"?text="+encodeURIComponent("Drivers Pay Forecast : une inscription au nom de "+c.nom+" a été faite avec l’adresse "+c.email+(c.demande!=="agent"?", avec une demande d’accès "+ROLES[c.demande]:"")+". Si c’est bien vous, répondez OUI. Sinon, répondez NON.");
  const bouton=(c,a,t)=>`<button data-decider="${a}" data-id="${esc(c.id)}" data-nom="${esc(c.nom)}">${t}</button> `;
  const actions=c=>{if(c.proprietaire)return "Responsable";
-  if(c.statut!=="attente")return bouton(c,c.role==="admin"?"agent":"admin",c.role==="admin"?"Retirer l’accès administrateur":"Nommer administrateur")+bouton(c,"supprimer","Supprimer");
-  return (c.tel?`<a href="${esc(wa(c))}" target="_blank" rel="noopener">Envoyer la confirmation WhatsApp</a><br>`+bouton(c,"agent","Valider comme agent")+(c.demande_admin?bouton(c,"admin","Valider comme administrateur"):""):"")+bouton(c,"supprimer","Refuser")};
- const carte=c=>`<div class="avert alerte"><strong>${esc(c.nom||"Sans nom")}</strong><br>${esc(c.tel||"Hors liste")} · ${esc(c.email)}<br>${c.statut==="attente"?(c.demande_admin?"Demande : <strong>Administrateur contrôle</strong>":"Demande : Agent"):(c.role==="admin"?"Administrateur contrôle":"Agent")}<br>${actions(c)}</div>`;
+  if(c.statut!=="attente")return `<label>Rôle <select data-role="${esc(c.id)}">${Object.entries(ROLES).map(([v,l])=>`<option value="${v}" ${v===c.role?"selected":""}>${l}</option>`).join("")}</select></label> `+bouton(c,"supprimer","Supprimer");
+  return (c.tel?`<a href="${esc(wa(c))}" target="_blank" rel="noopener">Envoyer la confirmation WhatsApp</a><br>`+bouton(c,"agent","Valider comme agent")+(c.demande!=="agent"?bouton(c,c.demande,"Valider : "+ROLES[c.demande]):""):"")+bouton(c,"supprimer","Refuser")};
+ const carte=c=>`<div class="avert alerte"><strong>${esc(c.nom||"Sans nom")}</strong><br>${esc(c.tel||"Hors liste")} · ${esc(c.email)}<br>${c.statut==="attente"?"Demande : <strong>"+ROLES[c.demande]+"</strong>":ROLES[c.role]+(c.matricule?" · matricule "+esc(c.matricule):"")}<br>${actions(c)}</div>`;
  const att=l.filter(c=>c.statut==="attente"),val=l.filter(c=>c.statut!=="attente");
  g.innerHTML=`<p role="status" class="note">${esc(msg||"")}</p><h2>Demandes en attente (${att.length})</h2>${att.map(carte).join("")||'<p class="note">Aucune demande.</p>'}<button id="actualiser" class="principal">Actualiser</button><h2>Comptes validés (${val.length})</h2>${val.map(carte).join("")}<h2>Ajouter une personne à la liste</h2><div class="form">${champ("a-nom","Nom","text","")}${champ("a-prenom","Prénom","text","")}${champ("a-tel","Numéro de flotte","tel","")}</div><button id="ajouter" class="principal">Ajouter à la liste</button>`;
 }
@@ -573,19 +687,21 @@ document.addEventListener("click",async e=>{const b=e.target.closest("button");i
  else if(b.dataset.decider){if(b.dataset.decider==="supprimer"&&!confirm("Supprimer le compte de "+b.dataset.nom+" et toutes ses données ?"))return;
   const r=await sb.rpc("decider",{p_id:b.dataset.id,p_action:b.dataset.decider});await gestion(r.error?"Action impossible. Réessayez.":"Enregistré.");scrollTo(0,0)}
 });
+document.addEventListener("change",async e=>{const id=e.target.dataset&&e.target.dataset.role;if(!id)return;const r=await sb.rpc("decider",{p_id:id,p_action:e.target.value});await gestion(r.error?"Action impossible. Réessayez.":"Rôle enregistré.");scrollTo(0,0)});
 document.addEventListener("visibilitychange",()=>{if(moi&&moi.proprietaire&&document.visibilityState==="visible")gestion()});
 async function entrer(id,choix){
- try{const profil=ok(await sb.from("profiles").select("id,nom,role,statut,proprietaire").eq("id",id).single());
+ try{const profil=ok(await sb.from("profiles").select("id,nom,role,statut,proprietaire,matricule").eq("id",id).single());
   if(profil.statut!=="valide"){attente();return}
   if(profil.proprietaire){moi=profil;$("#connexion").hidden=true;$("#appli").hidden=false;$("#qui").textContent=(moi.nom||"Compte")+" · Validation des demandes";
    $("#appli nav").hidden=true;$("#appli main").hidden=true;$("#choix-agent").hidden=true;gestion();return}
-  if(choix==="admin"&&profil.role!=="admin"){await sb.auth.signOut();ecran("Ce compte n’est pas administrateur contrôle. Connectez-vous en tant qu’Agent.");return}
+  if(choix!=="agent"&&profil.role!==choix){await sb.auth.signOut();ecran("Ce compte n’a pas le rôle « "+ROLES[choix]+" ». Connectez-vous en tant qu’Agent ou avec votre rôle.");return}
+  if(!profil.matricule){demanderMatricule(id,choix,profil.nom);return}
   moi=profil;mode=choix;try{localStorage.setItem("paie-mode",mode)}catch(x){}
-  $("#connexion").hidden=true;$("#appli").hidden=false;$("#qui").textContent=(moi.nom||"Compte")+" · "+(mode==="admin"?"Administrateur contrôle":"Agent");
-  document.querySelectorAll("nav button").forEach(b=>b.hidden=mode==="admin"&&!["2","7"].includes(b.dataset.vue));
-  if(mode==="admin"){vue=2;cible=null;
+  $("#connexion").hidden=true;$("#appli").hidden=false;$("#qui").textContent=(moi.nom||"Compte")+" · "+ROLES[mode]+" · "+moi.matricule;
+  document.querySelectorAll("nav button").forEach(b=>b.hidden=mode==="admin"?!["2","7"].includes(b.dataset.vue):mode!=="agent"&&b.dataset.vue!=="7");
+  if(mode!=="agent"){vue=mode==="admin"?2:7;cible=null;
    agents=ok(await sb.from("profiles").select("id,nom").eq("statut","valide").eq("proprietaire",false).neq("id",moi.id).order("nom"));
-   $("#choix-agent").hidden=false;$("#agent").innerHTML='<option value="">Choisir un agent</option>'+agents.map(a=>`<option value="${esc(a.id)}">${esc(a.nom||"Sans nom")}</option>`).join("");
+   $("#choix-agent").hidden=false;await listerAgents();
    $("#agent").onchange=async()=>{const a=agents.find(x=>x.id===$("#agent").value);cible=null;rendu();if(a){try{await charger(a)}catch(x){cible=null;dire("Chargement impossible. Vérifiez votre connexion.")}rendu()}};
   }else{vue=1;await charger({id:moi.id,nom:moi.nom})}
   rendu();

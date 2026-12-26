@@ -560,15 +560,18 @@ async function gestion(msg){const g=$("#gestion");g.hidden=false;
  let l;try{l=ok(await sb.rpc("comptes"))}catch(x){g.innerHTML='<p class="avert">Chargement impossible. Réessayez.</p>';return}
  const wa=c=>"https://wa.me/241"+String(c.tel).replace(/\D/g,"")+"?text="+encodeURIComponent("Drivers Pay Forecast : une inscription au nom de "+c.nom+" a été faite avec l’adresse "+c.email+(c.demande_admin?", avec une demande d’accès Administrateur contrôle":"")+". Si c’est bien vous, répondez OUI. Sinon, répondez NON.");
  const bouton=(c,a,t)=>`<button data-decider="${a}" data-id="${esc(c.id)}" data-nom="${esc(c.nom)}">${t}</button> `;
- const actions=c=>(c.tel?`<a href="${esc(wa(c))}" target="_blank" rel="noopener">Envoyer la confirmation WhatsApp</a><br>`+bouton(c,"agent","Valider comme agent")+(c.demande_admin?bouton(c,"admin","Valider comme administrateur"):""):"")+bouton(c,"supprimer","Refuser");
- const carte=c=>`<div class="avert alerte"><strong>${esc(c.nom||"Sans nom")}</strong><br>${esc(c.tel||"Hors liste")} · ${esc(c.email)}<br>${c.demande_admin?"Demande : <strong>Administrateur contrôle</strong>":"Demande : Agent"}<br>${actions(c)}</div>`;
- const att=l.filter(c=>c.statut==="attente");
- g.innerHTML=`<p role="status" class="note">${esc(msg||"")}</p><h2>Demandes en attente (${att.length})</h2>${att.map(carte).join("")||'<p class="note">Aucune demande.</p>'}<button id="actualiser" class="principal">Actualiser</button>`;
+ const actions=c=>{if(c.proprietaire)return "Responsable";
+  if(c.statut!=="attente")return bouton(c,c.role==="admin"?"agent":"admin",c.role==="admin"?"Retirer l’accès administrateur":"Nommer administrateur")+bouton(c,"supprimer","Supprimer");
+  return (c.tel?`<a href="${esc(wa(c))}" target="_blank" rel="noopener">Envoyer la confirmation WhatsApp</a><br>`+bouton(c,"agent","Valider comme agent")+(c.demande_admin?bouton(c,"admin","Valider comme administrateur"):""):"")+bouton(c,"supprimer","Refuser")};
+ const carte=c=>`<div class="avert alerte"><strong>${esc(c.nom||"Sans nom")}</strong><br>${esc(c.tel||"Hors liste")} · ${esc(c.email)}<br>${c.statut==="attente"?(c.demande_admin?"Demande : <strong>Administrateur contrôle</strong>":"Demande : Agent"):(c.role==="admin"?"Administrateur contrôle":"Agent")}<br>${actions(c)}</div>`;
+ const att=l.filter(c=>c.statut==="attente"),val=l.filter(c=>c.statut!=="attente");
+ g.innerHTML=`<p role="status" class="note">${esc(msg||"")}</p><h2>Demandes en attente (${att.length})</h2>${att.map(carte).join("")||'<p class="note">Aucune demande.</p>'}<button id="actualiser" class="principal">Actualiser</button><h2>Comptes validés (${val.length})</h2>${val.map(carte).join("")}<h2>Ajouter une personne à la liste</h2><div class="form">${champ("a-nom","Nom","text","")}${champ("a-prenom","Prénom","text","")}${champ("a-tel","Numéro de flotte","tel","")}</div><button id="ajouter" class="principal">Ajouter à la liste</button>`;
 }
 document.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;
  if(b.id==="actualiser")gestion();
- else if(b.dataset.decider){if(b.dataset.decider==="supprimer"&&!confirm("Refuser la demande de "+b.dataset.nom+" ? Le compte sera supprimé."))return;
-  const r=await sb.rpc("decider",{p_id:b.dataset.id,p_action:b.dataset.decider});gestion(r.error?"Action impossible. Réessayez.":"Enregistré.")}
+ else if(b.id==="ajouter"){const r=await sb.rpc("ajouter_personne",{p_nom:$("#a-nom").value,p_prenom:$("#a-prenom").value,p_tel:$("#a-tel").value});await gestion(r.error?"Ajout impossible : vérifiez le nom et le numéro.":"Personne ajoutée à la liste.");scrollTo(0,0)}
+ else if(b.dataset.decider){if(b.dataset.decider==="supprimer"&&!confirm("Supprimer le compte de "+b.dataset.nom+" et toutes ses données ?"))return;
+  const r=await sb.rpc("decider",{p_id:b.dataset.id,p_action:b.dataset.decider});await gestion(r.error?"Action impossible. Réessayez.":"Enregistré.");scrollTo(0,0)}
 });
 document.addEventListener("visibilitychange",()=>{if(moi&&moi.proprietaire&&document.visibilityState==="visible")gestion()});
 async function entrer(id,choix){

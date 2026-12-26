@@ -250,8 +250,8 @@ const gx=m=>MARGE+m/60*HPX;
 const onde=(x1,x2,y)=>{let d=`M${x1} ${y}`,h=-4;for(let x=x1;x<x2;x+=6,h=-h){const f=Math.min(x+6,x2);d+=` Q${(x+f)/2} ${y+h} ${f} ${y}`}return d};
 const trait=(t,x1,x2,y)=>`<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="${GR[t][1]}" stroke-width="4" ${GR[t][2]?`stroke-dasharray="${GR[t][2]}"`:""}/>`+(t==="dispo"?`<path d="${onde(x1,x2,y-7)}" fill="none" stroke="${GR[t][1]}" stroke-width="1.6"/>`:"");
 function segments(){
- const [y,m]=ym.split("-").map(Number),n=new Date(y,m,0).getDate(),lignes=Array.from({length:n},()=>[]),sans=[];
- for(let i=0;i<=n;i++){const d=new Date(y,m-1,i,12),jour=d.getDate();
+ const P=periode(ym),n=P.length,lignes=Array.from({length:n},()=>[]),sans=[];
+ for(let i=0;i<=n;i++){const d=addJ(P[0],i-1),jour=d.getDate();
   for(const s of ((st.days[iso(d)]||{}).services||[])){if(!GR[s.type])continue;
    const a=min(s.hd),b=min(s.hf);
    if(a===null||b===null||a===b){if(i)sans.push(`${jour} : ${GR[s.type][0]}`);continue}
@@ -259,7 +259,7 @@ function segments(){
    if(i)lignes[i-1].push({s,a,b:fin,g:true,d:!passe,sort:passe,num:!numSuite});
    if(passe&&i<n)lignes[i].push({s,a:0,b,g:false,d:true,entre:true,num:numSuite});
   }}
- return{lignes,sans,m,y};
+ return{lignes,sans,P};
 }
 function rangee(items){
  const larg=t=>t.length*6.6+10,voies=[];
@@ -273,18 +273,18 @@ function rangee(items){
 }
 const boite=(x,y,w,t,c)=>`<rect x="${x}" y="${y-9}" width="${w}" height="18" rx="2" fill="#fff" stroke="${c}" stroke-width="1.5"/><text x="${x+w/2}" y="${y+4}" text-anchor="middle">${esc(t)}</text>`;
 const grille=h=>Array.from({length:25},(_,i)=>`<line x1="${gx(i*60)}" y1="0" x2="${gx(i*60)}" y2="${h}" stroke="${i%6?"#dde4e7":"#9fb0b8"}"/>`).join("");
-function v7(){const {lignes:L,sans,m,y}=segments();
+function v7(){const {lignes:L,sans,P}=segments();
  const heures=`<svg width="${LARG}" height="22" aria-hidden="true">${Array.from({length:25},(_,i)=>`<text x="${gx(i*60)}" y="15" text-anchor="middle">${pad(i)}h</text>`).join("")}</svg>`;
- const rows=L.map((items,i)=>{const h=rangee(items)*LANE,d=new Date(y,m-1,i+1,12),sv=(st.days[iso(d)]||{}).services||[];
+ const rows=L.map((items,i)=>{const h=rangee(items)*LANE,d=P[i],sv=(st.days[iso(d)]||{}).services||[];
   const note=!items.length?sv.filter(s=>s.type==="repos"||s.type==="conge").map(s=>SERV[s.type][0]).join(", "):"";
   const traits=items.map(it=>{const Y=it.v*LANE+23,c=GR[it.s.type][1],t=it.s.type;
    return `<g><title>${GR[t][0]} ${esc(it.s.num||"")} ${esc(it.s.de||"")} ${esc(it.s.hd)} – ${esc(it.s.a||"")} ${esc(it.s.hf)}</title>${trait(t,it.x1,it.x2,Y)}
 ${it.sort?`<path d="M${it.x2} ${Y-6}l9 6l-9 6z" fill="${c}"/>`:""}${it.entre?`<path d="M${it.x1-9} ${Y-6}l9 6l-9 6z" fill="${c}"/>`:""}
 ${it.wg?boite(it.x1-it.wg,Y,it.wg,it.s.de,c):""}${it.wd?boite(it.x2,Y,it.wd,it.s.a,c):""}
 ${it.num&&it.s.num?`<text x="${(it.x1+it.x2)/2}" y="${Y-12}" text-anchor="middle" font-weight="600">${esc(it.s.num)}</text>`:""}</g>`}).join("");
-  return `<div class="gl"><b class="${d.getDay()===0?"df":""}">${d.toLocaleDateString("fr-FR",{weekday:"short"}).slice(0,3)} ${i+1}</b><svg width="${LARG}" height="${h}" role="img" aria-label="${i+1} : ${items.length} service(s)">${grille(h)}${note?`<text x="${MARGE+6}" y="22" fill="#7a8a91">${note}</text>`:""}${traits}</svg></div>`}).join("");
+  return `<div class="gl"><b class="${d.getDay()===0?"df":""}">${d.toLocaleDateString("fr-FR",{weekday:"short"}).slice(0,3)} ${d.getDate()}${d.getDate()===1||!i?"<br><small>"+d.toLocaleDateString("fr-FR",{month:"short"})+"</small>":""}</b><svg width="${LARG}" height="${h}" role="img" aria-label="${court(d)} : ${items.length} service(s)">${grille(h)}${note?`<text x="${MARGE+6}" y="22" fill="#7a8a91">${note}</text>`:""}${traits}</svg></div>`}).join("");
  const legende=Object.entries(GR).map(([t,g])=>`<span><svg width="34" height="18" aria-hidden="true">${trait(t,2,32,12)}</svg>${g[0]}</span>`).join("");
- return `<h2>Graphique du mois</h2><div class="mois"><button data-mois="-1" aria-label="Mois précédent">‹</button><strong>${nomMois()}<br><small>Du 1er au ${L.length}</small></strong><button data-mois="1" aria-label="Mois suivant">›</button></div>
+ return `<h2>Graphique du mois</h2><div class="mois"><button data-mois="-1" aria-label="Mois précédent">‹</button><strong>${nomMois()}<br><small>${bornes()}</small></strong><button data-mois="1" aria-label="Mois suivant">›</button></div>
 <div class="leg-g">${legende}</div><div class="graphe" tabindex="0"><div class="gl tete-g"><b>Jour</b>${heures}</div>${rows}<div class="gl"><b></b>${heures}</div></div>
 <p class="note">Faites glisser le graphique pour voir les 24 heures. Une flèche signale un service qui continue après minuit.</p>
 ${sans.length?`<p class="avert">Non dessinés faute d’heures de début et de fin : ${sans.join(" ; ")}.</p>`:""}`}
@@ -495,7 +495,7 @@ ${tour?`<button class="principal" id="signer">Signer et valider avec mon matricu
 <div class="rangee"><button id="pdf7">Télécharger en PDF</button><button id="mail7">Envoyer par e-mail</button></div><p id="msg7" role="status" class="note"></p>`);
 }
 
-function pdf7(){const b=bilan(),{lignes:L,m,y}=segments(),d=new window.jspdf.jsPDF({unit:"mm",format:"a4"});
+function pdf7(){const b=bilan(),{lignes:L,P}=segments(),d=new window.jspdf.jsPDF({unit:"mm",format:"a4"});
  const txt=(s,x,Y,o)=>d.text(propre(s).replace(/✓/g,""),x,Y,o),font=(g,n)=>{d.setFont("helvetica",g?"bold":"normal");d.setFontSize(n)};
  font(1,13);txt("Drivers Pay Forecast - Calendrier de "+titreMois(ym),105,10,{align:"center"});
  font(0,8.5);txt(`${cible.nom}  |  ${b.fonction}  |  ${b.localite||""}`,105,15,{align:"center"});
@@ -505,7 +505,7 @@ function pdf7(){const b=bilan(),{lignes:L,m,y}=segments(),d=new window.jspdf.jsP
  font(0,5.5);for(let h=0;h<=24;h++)txt(pad(h)+"h",gx2(h*60),Y-1.2,{align:"center"});
  const haut=Y,bas=Y+total*u;
  for(let h=0;h<=24;h++){d.setDrawColor(h%6?222:160);d.setLineWidth(.1);d.line(gx2(h*60),haut,gx2(h*60),bas)}
- voies.forEach(([items,n],i)=>{const date=new Date(y,m-1,i+1,12);font(date.getDay()===0,6);txt(`${date.toLocaleDateString("fr-FR",{weekday:"short"}).slice(0,3)} ${i+1}`,9,Y+u*n/2+1);
+ voies.forEach(([items,n],i)=>{const date=P[i];font(date.getDay()===0,6);txt(`${date.toLocaleDateString("fr-FR",{weekday:"short"}).slice(0,3)} ${date.getDate()}${date.getDate()===1||!i?" "+date.toLocaleDateString("fr-FR",{month:"short"}):""}`,9,Y+u*n/2+1);
   d.setDrawColor(190);d.setLineWidth(.1);d.line(9,Y,X0+W,Y);
   if(!items.length){const note=((st.days[iso(date)]||{}).services||[]).filter(s=>s.type==="repos"||s.type==="conge").map(s=>SERV[s.type][0]).join(", ");if(note){font(0,5.5);d.setTextColor(120);txt(note,X0+2,Y+u/2+1);d.setTextColor(0)}}
   for(const {it,v} of items){const c=GR[it.s.type][1],x1=gx2(it.a),x2=gx2(it.b),yy=Y+v*u+u*.68;

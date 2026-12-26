@@ -74,7 +74,7 @@ nav .large{grid-column:1/-1}
 <body>
 <header class="bandeau"><div class="enveloppe"><h1 lang="en">Drivers Pay Forecast</h1><p lang="en">Proposed by G34 North Korea</p></div></header>
 <div id="connexion" class="enveloppe"></div>
-<div id="appli" hidden><div class="enveloppe compte"><span id="qui"></span><span><button id="valider" hidden>Validations</button> <button id="sortir">Se déconnecter</button></span></div>
+<div id="appli" hidden><div class="enveloppe compte"><span id="qui"></span><button id="sortir">Se déconnecter</button></div>
 <div id="gestion" class="enveloppe" hidden></div>
 <p id="choix-agent" class="enveloppe" hidden><label for="agent">Agent contrôlé</label><select id="agent"></select></p>
 <nav aria-label="Étapes"><div class="enveloppe"><button data-vue="1">1. Profil</button><button data-vue="2">2. Calendrier</button><button data-vue="3">3. Résumé</button><button data-vue="4">4. Heures sup</button><button data-vue="5">5. Calcul</button><button data-vue="6">6. Bulletin</button><button data-vue="7" class="large">7. Graphique du mois</button></div></nav>
@@ -560,30 +560,28 @@ async function gestion(msg){const g=$("#gestion");g.hidden=false;
  let l;try{l=ok(await sb.rpc("comptes"))}catch(x){g.innerHTML='<p class="avert">Chargement impossible. Réessayez.</p>';return}
  const wa=c=>"https://wa.me/241"+String(c.tel).replace(/\D/g,"")+"?text="+encodeURIComponent("Drivers Pay Forecast : une inscription au nom de "+c.nom+" a été faite avec l’adresse "+c.email+(c.demande_admin?", avec une demande d’accès Administrateur contrôle":"")+". Si c’est bien vous, répondez OUI. Sinon, répondez NON.");
  const bouton=(c,a,t)=>`<button data-decider="${a}" data-id="${esc(c.id)}" data-nom="${esc(c.nom)}">${t}</button> `;
- const actions=c=>{if(c.proprietaire)return "Responsable";
-  if(c.statut!=="attente")return bouton(c,c.role==="admin"?"agent":"admin",c.role==="admin"?"Retirer l’accès administrateur":"Nommer administrateur")+bouton(c,"supprimer","Supprimer");
-  return (c.tel?`<a href="${esc(wa(c))}" target="_blank" rel="noopener">Envoyer la confirmation WhatsApp</a><br>`+bouton(c,"agent","Valider comme agent")+(c.demande_admin?bouton(c,"admin","Valider comme administrateur"):""):"")+bouton(c,"supprimer","Refuser")};
- const carte=c=>`<div class="avert alerte"><strong>${esc(c.nom||"Sans nom")}</strong><br>${esc(c.tel||"Hors liste")} · ${esc(c.email)}<br>${c.statut==="attente"?(c.demande_admin?"Demande : <strong>Administrateur contrôle</strong>":"Demande : Agent"):(c.role==="admin"?"Administrateur contrôle":"Agent")}<br>${actions(c)}</div>`;
- const att=l.filter(c=>c.statut==="attente"),val=l.filter(c=>c.statut!=="attente");
- g.innerHTML=`<p role="status" class="note">${esc(msg||"")}</p><h2>En attente (${att.length})</h2>${att.map(carte).join("")||'<p class="note">Aucune demande.</p>'}<h2>Comptes validés (${val.length})</h2>${val.map(carte).join("")}<h2>Ajouter une personne à la liste</h2><div class="form">${champ("a-nom","Nom","text","")}${champ("a-prenom","Prénom","text","")}${champ("a-tel","Numéro de flotte","tel","")}</div><button id="ajouter" class="principal">Ajouter à la liste</button><p><button id="fermer-gestion">Fermer les validations</button></p>`;
+ const actions=c=>(c.tel?`<a href="${esc(wa(c))}" target="_blank" rel="noopener">Envoyer la confirmation WhatsApp</a><br>`+bouton(c,"agent","Valider comme agent")+(c.demande_admin?bouton(c,"admin","Valider comme administrateur"):""):"")+bouton(c,"supprimer","Refuser");
+ const carte=c=>`<div class="avert alerte"><strong>${esc(c.nom||"Sans nom")}</strong><br>${esc(c.tel||"Hors liste")} · ${esc(c.email)}<br>${c.demande_admin?"Demande : <strong>Administrateur contrôle</strong>":"Demande : Agent"}<br>${actions(c)}</div>`;
+ const att=l.filter(c=>c.statut==="attente");
+ g.innerHTML=`<p role="status" class="note">${esc(msg||"")}</p><h2>Demandes en attente (${att.length})</h2>${att.map(carte).join("")||'<p class="note">Aucune demande.</p>'}<button id="actualiser" class="principal">Actualiser</button>`;
 }
 document.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;
- if(b.id==="valider")gestion();
- else if(b.id==="fermer-gestion")location.reload();
- else if(b.dataset.decider){if(b.dataset.decider==="supprimer"&&!confirm("Supprimer le compte de "+b.dataset.nom+" et toutes ses données ?"))return;
+ if(b.id==="actualiser")gestion();
+ else if(b.dataset.decider){if(b.dataset.decider==="supprimer"&&!confirm("Refuser la demande de "+b.dataset.nom+" ? Le compte sera supprimé."))return;
   const r=await sb.rpc("decider",{p_id:b.dataset.id,p_action:b.dataset.decider});gestion(r.error?"Action impossible. Réessayez.":"Enregistré.")}
- else if(b.id==="ajouter"){const r=await sb.rpc("ajouter_personne",{p_nom:$("#a-nom").value,p_prenom:$("#a-prenom").value,p_tel:$("#a-tel").value});gestion(r.error?"Ajout impossible : vérifiez le nom et le numéro.":"Personne ajoutée à la liste.")}
 });
+document.addEventListener("visibilitychange",()=>{if(moi&&moi.proprietaire&&document.visibilityState==="visible")gestion()});
 async function entrer(id,choix){
  try{const profil=ok(await sb.from("profiles").select("id,nom,role,statut,proprietaire").eq("id",id).single());
   if(profil.statut!=="valide"){attente();return}
+  if(profil.proprietaire){moi=profil;$("#connexion").hidden=true;$("#appli").hidden=false;$("#qui").textContent=(moi.nom||"Compte")+" · Validation des demandes";
+   $("#appli nav").hidden=true;$("#appli main").hidden=true;$("#choix-agent").hidden=true;gestion();return}
   if(choix==="admin"&&profil.role!=="admin"){await sb.auth.signOut();ecran("Ce compte n’est pas administrateur contrôle. Connectez-vous en tant qu’Agent.");return}
   moi=profil;mode=choix;try{localStorage.setItem("paie-mode",mode)}catch(x){}
   $("#connexion").hidden=true;$("#appli").hidden=false;$("#qui").textContent=(moi.nom||"Compte")+" · "+(mode==="admin"?"Administrateur contrôle":"Agent");
   document.querySelectorAll("nav button").forEach(b=>b.hidden=mode==="admin"&&!["2","7"].includes(b.dataset.vue));
-  $("#valider").hidden=!moi.proprietaire;
   if(mode==="admin"){vue=2;cible=null;
-   agents=ok(await sb.from("profiles").select("id,nom").eq("statut","valide").neq("id",moi.id).order("nom"));
+   agents=ok(await sb.from("profiles").select("id,nom").eq("statut","valide").eq("proprietaire",false).neq("id",moi.id).order("nom"));
    $("#choix-agent").hidden=false;$("#agent").innerHTML='<option value="">Choisir un agent</option>'+agents.map(a=>`<option value="${esc(a.id)}">${esc(a.nom||"Sans nom")}</option>`).join("");
    $("#agent").onchange=async()=>{const a=agents.find(x=>x.id===$("#agent").value);cible=null;rendu();if(a){try{await charger(a)}catch(x){cible=null;dire("Chargement impossible. Vérifiez votre connexion.")}rendu()}};
   }else{vue=1;await charger({id:moi.id,nom:moi.nom})}

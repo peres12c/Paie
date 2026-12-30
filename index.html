@@ -128,7 +128,9 @@ function jour(dateStr,days,p){
 }
 const suiteDe=(days,k)=>{const [y,m,d]=k.split("-").map(Number);return((days[iso(addJ(new Date(y,m-1,d,12),-1))]||{}).services||[]).filter(s=>TRAVAIL.includes(s.type)&&min(s.hd)!==null&&min(s.hf)>0&&min(s.hf)<min(s.hd))};
 const SEUIL=40*60;
-const travailDu=l=>{const t=l.filter(s=>TRAVAIL.includes(s.type));return!t.length&&l.some(s=>s.type==="dispo")?[{type:"dispo",hd:"08:00",hf:"16:00"}]:t};
+// Mise à disposition : horaire fixe
+const DISPO={hd:"06:00",hf:"14:00"};
+const travailDu=l=>{const t=l.filter(s=>TRAVAIL.includes(s.type));return!t.length&&l.some(s=>s.type==="dispo")?[{type:"dispo",...DISPO}]:t};
 const LIGNE10=["Essassa","Ntoum","Ndjolé","Booué","Lastourville","Moanda","Franceville"];
 function heuresSup(days,ym){
  const P=periode(ym),premier=P[0],fin=P[P.length-1];
@@ -141,11 +143,12 @@ function heuresSup(days,ym){
   if(j.getDay()===1){cumul=0;
    const sem=[0,1,2,3,4,5,6].map(n=>(days[iso(addJ(j,n))]||{}).services||[]);
    const fait=sem.flatMap(travailDu).reduce((t,s)=>t+Math.round(duree(s)*60),0);
-   const conges=sem.filter(l=>l.some(s=>s.type==="conge")).length,minimum=Math.max(0,SEUIL-conges*480);
+   // Semaine avec au moins un jour de congé : rien de dû, rien de retenu, et la dette antérieure est annulée
+   const conge=sem.some(l=>l.some(s=>s.type==="conge"));
    // Une semaine entièrement au repos ne crée aucune dette
    const complete=sem.flatMap(travailDu).length>0&&dernier>=iso(addJ(j,6));
-   const reste=complete?Math.max(0,minimum+dette-fait):sem.some(l=>l.length)?Math.max(0,dette-Math.max(0,fait-minimum)):dette;
-   report[iso(j)]={retenu:sem.flatMap(travailDu).length?dette/60:0,reste:reste/60,seuil:SEUIL+dette};
+   const reste=conge?0:complete?Math.max(0,SEUIL+dette-fait):sem.some(l=>l.length)?Math.max(0,dette-Math.max(0,fait-SEUIL)):dette;
+   report[iso(j)]={retenu:!conge&&sem.flatMap(travailDu).length?dette/60:0,reste:reste/60,seuil:SEUIL+(conge?0:dette)};
    dette=reste;
   }
   const seuil=report[iso(addJ(j,-((j.getDay()+6)%7)))].seuil;
@@ -202,7 +205,6 @@ const joursDe=v=>v===undefined||v===""?30:Math.min(30,Math.max(0,+v||0));
 function calcul(st,ym){
  const p=st.profil,o=st.options,[y,m]=ym.split("-").map(Number);
  const mois=st.mois[ym]||{},suiv=moisSuivant(ym),fx=st.mois[suiv]||{},[ys,ms]=suiv.split("-").map(Number);
- const congesPaie=periode(suiv).filter(d=>((st.days[iso(d)]||{}).services||[]).some(s=>s.type==="conge")).length;
  const jours=[],tot={HT:0,HN:0,DFJ:0,DFN:0,TRPT:0,HB:0,PVT:0,FONCTION:0,KM:0,MVRE:0,PANIER:0},cpt={},semaines=[];
  let conges=0;const sup=heuresSup(st.days,ym),P=periode(ym),dep=deplacement(st.days,p.localite,P[0],P[P.length-1]);
  for(const d of P){
@@ -227,8 +229,7 @@ function calcul(st,ym){
  c.ligne=!base||p.localite==="Owendo"?0:(LIGNE10.includes(p.localite)?10000:20000)*jt/30;
  const anc=anciennete(p.embauche,ys,ms);c.anc=base*anc.taux;
  c.traction=tot.FONCTION+tot.KM*(ligne?40:28)+tot.MVRE*102;
- c.jl=fx.jours===undefined||fx.jours===""?Math.max(0,30-congesPaie):jt;
- c.logement=base?(ligne?150000:125000)*c.jl/30:0;
+ c.logement=base?(ligne?150000:125000):0;
  c.eau=base?41500:0;c.resp=base?40000:0;c.vigilance=tot.PVT;
  const S=c.base+c.hs30+c.hs55+c.hs60+c.hs100+c.h25+c.h50+c.h100+c.ligne+c.anc+c.traction;
  c.brut=S+c.logement+c.eau+c.resp+c.vigilance;
@@ -263,7 +264,7 @@ function segments(){
  const P=periode(ym),n=P.length,lignes=Array.from({length:n},()=>[]),sans=[];
  for(let i=0;i<=n;i++){const d=addJ(P[0],i-1),jour=d.getDate();
   for(const s of ((st.days[iso(d)]||{}).services||[])){if(!GR[s.type])continue;
-   const a=min(s.hd),b=min(s.hf);
+   const h=s.type==="dispo"?DISPO:s,a=min(h.hd),b=min(h.hf);
    if(a===null||b===null||a===b){if(i)sans.push(`${jour} : ${GR[s.type][0]}`);continue}
    const passe=b!==0&&b<a,fin=passe?1440:b||1440,numSuite=passe&&i<n&&(i===0||b>1440-a);
    if(i)lignes[i-1].push({s,a,b:fin,g:true,d:!passe,sort:passe,num:!numSuite});
@@ -372,16 +373,16 @@ const inp=(c,l)=>champ("m-"+c,l,"number",m[c]??"",`data-m="${c}" min="0" step="a
 const suiv=moisSuivant(ym),fx=st.mois[suiv]||{},mt=titreMois(suiv),
  fix=(c,l,attr='min="0" step="any" inputmode="decimal"')=>champ("m-"+c,l,"number",fx[c]??"",`data-m="${c}" data-mm="${suiv}" ${attr}`);
 return `<h2>Heures supplémentaires</h2>${moisNav()}<h3>Heures travaillées par semaine</h3>${lignes(R.semaines.map((w,i)=>[`S${w.num} (${court(w.du)} – ${court(w.au)})`,H(w.h)+(w.retenu>0?`<br><small>retenu ${H(w.retenu)}, compté ${H(Math.max(0,w.h-w.retenu))}</small>`:"")+(w.sup>0?`<br><small>dont sup. ${H(w.sup)}</small>`:"")+(w.reste>0?`<br><small>à rattraper ${H(w.reste)}</small>`:"")]).concat([["Total du mois",H(R.tot.HT),"fort"]]))}
-<p class="note">Heures supplémentaires au-delà de 40 h, du lundi au dimanche. Les heures manquantes d’une semaine sont retenues sur les suivantes, sans passer au mois d’après. Une mise à disposition sans autre service compte 8 h. Une semaine entière de repos ne crée aucune heure à rattraper. Un jour de congé réduit le minimum de 8 h.</p>
+<p class="note">Heures supplémentaires au-delà de 40 h, du lundi au dimanche. Les heures manquantes d’une semaine sont retenues sur les suivantes, sans passer au mois d’après. Une mise à disposition sans autre service compte 8 h. Une semaine entière de repos ne crée aucune heure à rattraper. Une semaine avec au moins un jour de congé ne doit aucune heure et annule les heures dues avant : seules les heures travaillées comptent.</p>
 <h3>Heures supplémentaires calculées</h3>${lignes([["À 30 % (jour ouvrable)",H(R.auto.hs30)],["À 55 % (dim. ou repos, jour)",H(R.auto.hs55)],["À 60 % (jour ouvrable, nuit)",H(R.auto.hs60)],["À 100 % (férié, ou nuit de dim./repos)",H(R.auto.hs100)]])}<p class="note">Indiquez le repos hebdomadaire dans le calendrier en ouvrant le jour concerné. Les autres jours de repos à domicile ne changent pas le taux.</p><details><summary>Corriger à la main (en heures)</summary><p class="note">Laissez vide pour garder le calcul automatique. Une correction ne modifie pas les heures à 25, 50 et 100 %.</p><div class="form">${inp("hs30","À 30 %")}${inp("hs55","À 55 %")}${inp("hs60","À 60 %")}${inp("hs100","À 100 %")}</div></details>
 <h3>Salaire fixe de ${mt}</h3><p class="note">La paie de fin ${mt} réunit le salaire fixe de ${mt} et les éléments variables de ${titreMois(ym)}. Saisissez ici les jours travaillés et les retenues de ${mt}.</p>
-<div class="form">${fix("jours","Nombre de jours travaillés (30 au maximum)",'min="0" max="30" step="1" inputmode="numeric" placeholder="30"')}</div><p class="note">Laissez vide pour 30 jours. Le salaire de base, l’indemnité de ligne et l’indemnité de logement sont payés au prorata de ce nombre. Case vide : l’indemnité de logement déduit les jours de congé.</p>
+<div class="form">${fix("jours","Nombre de jours travaillés (30 au maximum)",'min="0" max="30" step="1" inputmode="numeric" placeholder="30"')}</div><p class="note">Laissez vide pour 30 jours. Le salaire de base et l’indemnité de ligne sont payés au prorata de ce nombre. L’indemnité de logement reste fixe.</p>
 <h3>Retenues de ${mt} (FCFA)</h3><div class="form">${fix("logement","Retenue logement")}${fix("quinzaine","Acompte quinzaine")}${fix("sycat","Retenue SYCAT")}${fix("avance","Avance sur salaire")}${fix("rentree","Retenue rentrée scolaire")}${fix("mutuelle","Retenue mutuelle (5 000 si vide)")}${fix("fas","Retenue FAS")}${fix("credit","Retenue crédit")}${fix("acg","Retenue ACG-MCI (1 000 si vide)")}</div>
 <button class="principal" data-vue="5">Voir le calcul</button>`}
 
 function v5(R){const c=R.c,o=st.options;
 const opt=(k,l)=>`<label class="choix"><input type="checkbox" data-o="${k}" ${o[k]?"checked":""}>${l}</label>`;
-return `<h2>Calcul de la paie</h2>${moisNav()}<h3>Primes et indemnités</h3>${lignes([...[["30","hs30"],["55","hs55"],["60","hs60"],["100","hs100"]].map(([t,q])=>[`Heures sup à ${t} % (${H(R.hsup[q])})`,F(c[q])]),["Heures à 25 % (nuit)",F(c.h25)],["Heures à 50 % (dim./férié jour)",F(c.h50)],["Heures à 100 % (dim./férié nuit)",F(c.h100)],[`Indemnité de ligne (${c.jt}/30 j)`,F(c.ligne)],[`Prime d’ancienneté (${Math.round(R.anc.taux*100)} %)`,F(c.anc)],["Prime de traction",F(c.traction)],[`Indemnité logement (${c.jl}/30 j)`,F(c.logement)],["Eau et électricité",F(c.eau)],["Responsabilité",F(c.resp)],["Prime de vigilance",F(c.vigilance)],["Total brut",F(c.brut),"fort"]])}
+return `<h2>Calcul de la paie</h2>${moisNav()}<h3>Primes et indemnités</h3>${lignes([...[["30","hs30"],["55","hs55"],["60","hs60"],["100","hs100"]].map(([t,q])=>[`Heures sup à ${t} % (${H(R.hsup[q])})`,F(c[q])]),["Heures à 25 % (nuit)",F(c.h25)],["Heures à 50 % (dim./férié jour)",F(c.h50)],["Heures à 100 % (dim./férié nuit)",F(c.h100)],[`Indemnité de ligne (${c.jt}/30 j)`,F(c.ligne)],[`Prime d’ancienneté (${Math.round(R.anc.taux*100)} %)`,F(c.anc)],["Prime de traction",F(c.traction)],["Indemnité logement",F(c.logement)],["Eau et électricité",F(c.eau)],["Responsabilité",F(c.resp)],["Prime de vigilance",F(c.vigilance)],["Total brut",F(c.brut),"fort"]])}
 <h3>Cotisations et impôts</h3>${lignes([[`CNSS (${c.tauxCNSS} %)`,F(c.cnss)],["Avantage eau/élec (5 %)",F(c.avnat)],["CNAMGS (2 %)",F(c.cnamgs)],["Retraite complémentaire (3 %)",F(c.retraite)],["Avantage en nature (5 %)",F(c.aen)],["Base TCS",F(c.baseTCS)],["TCS (5 % au-delà de 150 000)",F(c.tcs)],["Q",F(c.Q)],["K (par part)",F(c.K)],["IRPP",F(c.irpp)],["Prime de panier",F(c.panier)]])}
 <h3>Règles à confirmer</h3><label for="o-cnss">Taux CNSS (%)</label><input id="o-cnss" type="number" min="0" step="0.1" inputmode="decimal" value="${esc(o.cnss??5)}" data-o="cnss">
 ${opt("xparts","Multiplier l’IRPP par le nombre de parts")}${opt("saisi","Utiliser le barème IRPP tel que saisi à l’origine")}
@@ -393,7 +394,7 @@ return{titre:"Paie de fin "+paie,periode:`Salaire fixe de ${paie} et éléments 
 note:`Les éléments variables ${de}${trav} (heures supplémentaires, heures à 25, 50 et 100 %, primes de traction et de vigilance, déplacement, panier) sont payés avec le salaire fixe à la fin du mois ${/^[aeiouyàâéèêîôû]/i.test(paie)?"d’":"de "}${paie}.`}}
 function bulletin(R){const p=st.profil,c=R.c;return{
 infos:[["Nom",p.nom||"-"],["Date d’embauche",p.embauche?p.embauche.split("-").reverse().join("/"):"-"],["Ancienneté",`${R.anc.ans} an(s) ${R.anc.mois} mois`],["Nombre de parts",String(p.parts)],["Catégorie",p.fonction==="ligne"?"6":"5"]],
-sections:[["Gains",[[`Salaire de base (${c.jt}/30 j)`,c.base],["Heures sup 30 %",c.hs30],["Heures sup 55 %",c.hs55],["Heures sup 60 %",c.hs60],["Heures sup 100 %",c.hs100],["Heures à 25 %",c.h25],["Heures à 50 %",c.h50],["Heures à 100 %",c.h100],[`Indemnité de ligne (${c.jt}/30 j)`,c.ligne],["Prime d’ancienneté",c.anc],["Prime de traction",c.traction],[`Indemnité logement (${c.jl}/30 j)`,c.logement],["Indemnité eau et électricité",c.eau],["Indemnité de responsabilité",c.resp],["Prime de vigilance",c.vigilance]],"Total brut",c.brut],
+sections:[["Gains",[[`Salaire de base (${c.jt}/30 j)`,c.base],["Heures sup 30 %",c.hs30],["Heures sup 55 %",c.hs55],["Heures sup 60 %",c.hs60],["Heures sup 100 %",c.hs100],["Heures à 25 %",c.h25],["Heures à 50 %",c.h50],["Heures à 100 %",c.h100],[`Indemnité de ligne (${c.jt}/30 j)`,c.ligne],["Prime d’ancienneté",c.anc],["Prime de traction",c.traction],["Indemnité logement",c.logement],["Indemnité eau et électricité",c.eau],["Indemnité de responsabilité",c.resp],["Prime de vigilance",c.vigilance]],"Total brut",c.brut],
 ["Hors brut",[["Déplacement",c.depl],["Prime de panier",c.panier]],"Total gains",c.gains],
 ["Pour information",[["Avantage en nature eau et électricité",c.avnat],["Avantage en nature",c.aen],["Base TCS mensuelle",c.baseTCS]]],
 ["Retenues",[["CNSS",c.cnss],["CNAMGS",c.cnamgs],["Retraite complémentaire",c.retraite],["Taxe complémentaire sur salaire",c.tcs],["IRPP",c.irpp],["Acompte quinzaine",c.quinzaine],["Avance sur salaire",c.avance],["Retenue logement",c.retLog],["Retenue mutuelle",c.mutuelle],["SYCAT",c.sycat],["Rentrée scolaire",c.rentree],["FAS",c.fas],["Crédit",c.credit],["Retenue ACG-MCI",c.acg]],"Total retenues",c.retenues]]}}
@@ -433,13 +434,13 @@ el.innerHTML=`<div class="boite" role="dialog" aria-modal="true" aria-label="${t
 <div class="types">${Object.keys(SERV).map(t=>`<button data-add="${t}">${chip(t)} + ${SERV[t][0]}</button>`).join("")}</div>
 ${suiteDe(st.days,sel).map(s=>`<p class="avert">${chipSuite(s)} Suite du service commencé la veille à ${esc(s.hd)}, terminé à ${esc(s.hf)}. Pour le modifier, ouvrez le jour précédent.</p>`).join("")}
 ${j.services.length?"":'<p class="note">Touchez un service pour l’ajouter. Plusieurs services sont possibles.</p>'}
-${j.services.map((s,i)=>`<section class="serv"><div class="tete"><h3>${chip(s.type)} ${SERV[s.type][0]}</h3><button data-suppr="${i}">Retirer</button></div>${TRAVAIL.includes(s.type)||s.type==="dispo"?`${s.type==="dispo"?'<p class="note">Les heures et les lieux servent au graphique. La paie compte toujours 8 h.</p>':""}<div class="form">
+${j.services.map((s,i)=>`<section class="serv"><div class="tete"><h3>${chip(s.type)} ${SERV[s.type][0]}</h3><button data-suppr="${i}">Retirer</button></div>${TRAVAIL.includes(s.type)||s.type==="dispo"?`${s.type==="dispo"?'<p class="note">Horaire automatique : 06h00 à 14h00 (8 h). Indiquez seulement les gares.</p>':""}<div class="form">
 <label for="de${i}">Départ</label><select id="de${i}" data-s="${i}.de">${opts(Object.keys(GARES),s.de,"Choisir")}</select>
 <label for="a${i}">Arrivée</label><select id="a${i}" data-s="${i}.a">${opts(Object.keys(GARES),s.a,"Choisir")}</select>
-${champ("num"+i,"Numéro du service","text",s.num||"",`data-s="${i}.num"`)}
+${s.type==="dispo"?"":`${champ("num"+i,"Numéro du service","text",s.num||"",`data-s="${i}.num"`)}
 ${champ("eng"+i,"Engin moteur","text",s.engin||"",`data-s="${i}.engin"`)}
 ${champ("hd"+i,"Heure de début","time",s.hd||"",`data-s="${i}.hd"`)}
-${champ("hf"+i,"Heure de fin","time",s.hf||"",`data-s="${i}.hf"`)}</div>`:""}</section>`).join("")}</div>`;
+${champ("hf"+i,"Heure de fin","time",s.hf||"",`data-s="${i}.hf"`)}`}</div>`:""}</section>`).join("")}</div>`;
 el.hidden=false}
 const jourSel=()=>st.days[sel]||(st.days[sel]={services:[]});
 
@@ -453,7 +454,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
 if(d.vue){vue=+d.vue;rendu();scrollTo(0,0)}
 else if(d.mois){info="";const [y,m]=ym.split("-").map(Number),x=new Date(y,m-1+ +d.mois,1);ym=x.getFullYear()+"-"+pad(x.getMonth()+1);rendu()}
 else if(d.jour){sel=d.jour;editeur()}
-else if(d.add){const j=jourSel();if(TRAVAIL.includes(d.add)||!j.services.some(s=>s.type===d.add))j.services.push({type:d.add});save();editeur()}
+else if(d.add){const j=jourSel();if(TRAVAIL.includes(d.add)||!j.services.some(s=>s.type===d.add))j.services.push(d.add==="dispo"?{type:d.add,...DISPO}:{type:d.add});save();editeur()}
 else if(d.suppr){jourSel().services.splice(+d.suppr,1);save();editeur()}
 else if("fermer" in d){$("#editeur").hidden=true;rendu()}
 else if(b.id==="ex"||b.id==="raz"){const plein=st.profil.base||Object.keys(st.days).length;if(plein&&b.dataset.sur!=="1"){b.dataset.sur="1";b.textContent="Confirmer : remplacer mes données";return}if(b.id==="ex")exemple();else{st=vide();save();rendu()}}

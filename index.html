@@ -180,6 +180,11 @@ function deplacement(days,loc,debut,fin){
   const partir=(t)=>{if(!dehors){dehors=true;depuis=t;depart=true}};
   const rentrer=(t)=>{if(dehors){total+=t-depuis;dehors=false;depuis=null;retour=true}};
   const arrivee=(s,t)=>{gare=s.a;gares.add(s.a);if(s.a===loc)rentrer(t);else if(!dehors){dehors=true;depuis=0}};
+  // La gare d'une mise à disposition situe l'agent : hors résidence, la journée compte en entier
+  const md=tous.find(s=>s.type==="dispo"&&s.de);
+  if(md){const g=md.de!==loc?md.de:md.a||loc;
+   if(g!==loc){gares.add(g);if(!dehors){dehors=true;depuis=0;gare=g}}
+   else if(!services.length&&!reste.length){if(dehors)retour=true;dehors=false;depuis=null;gare=loc}}
   const aVenir=[];
   for(const x of reste){enService=true;gares.add(x.s.de);arrivee(x.s,x.t)}
   for(const s of services){enService=true;const a=min(s.hd),b=min(s.hf);gares.add(s.de);gares.add(s.a);
@@ -540,8 +545,9 @@ function pdf7(){const b=bilan(),{lignes:L,P}=segments(),d=new window.jspdf.jsPDF
  d.setDrawColor(150);d.line(9,Y,X0+W,Y);Y+=4;
  let x=9;font(0,6);for(const [t,g] of Object.entries(GR)){d.setDrawColor(g[1]);d.setLineWidth(.8);d.setLineDashPattern(g[2]?g[2].split(" ").map(z=>z*.25):[],0);d.line(x,Y-1,x+7,Y-1);d.setLineDashPattern([],0);txt(g[0],x+8,Y);x+=38}
  Y+=6;font(1,9);txt("Résumé des heures et des primes",9,Y);font(0,6.5);txt(b.periode+(b.corrige?"  -  * fixé par l'administrateur contrôle":""),201,Y,{align:"right"});Y+=4.5;
- b.lignes.forEach(([a,v],i)=>{const cx=i<8?9:108,cy=Y+(i%8)*4;font(0,7.5);txt(a,cx,cy);font(1,7.5);txt(v,cx+91,cy,{align:"right"});d.setDrawColor(225);d.setLineWidth(.1);d.line(cx,cy+1,cx+91,cy+1)});
- Y+=33;
+ const moit=Math.ceil(b.lignes.length/2);
+ b.lignes.forEach(([a,v],i)=>{const cx=i<moit?9:108,cy=Y+(i%moit)*4;font(0,7.5);txt(a,cx,cy);font(1,7.5);txt(v,cx+91,cy,{align:"right"});d.setDrawColor(225);d.setLineWidth(.1);d.line(cx,cy+1,cx+91,cy+1)});
+ Y+=moit*4+1;
  ETAPES.forEach((e,i)=>{const g=signe(sigs,ym,e),cx=9+i*48.2;d.setDrawColor(90);d.setLineWidth(.3);d.rect(cx,Y,46.5,24);font(1,7);txt(ROLES[e],cx+2,Y+4);
   if(g){font(0,6.3);const l=d.splitTextToSize(propre("Validé et attesté par "+g.nom),42.5);d.text(l,cx+2,Y+9);font(1,10);txt(g.matricule,cx+2,Y+19);font(0,6);txt(new Date(g.signe_le).toLocaleDateString("fr-FR"),cx+44.5,Y+22,{align:"right"})}});
  return d}

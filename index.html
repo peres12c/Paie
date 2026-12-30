@@ -235,7 +235,7 @@ function calcul(st,ym){
  const anc=anciennete(p.embauche,ys,ms);c.anc=base*anc.taux;
  c.traction=tot.FONCTION+tot.KM*(ligne?40:28)+tot.MVRE*102;
  c.logement=base?(ligne?150000:125000):0;
- c.eau=base?41500:0;c.resp=base?40000:0;c.vigilance=tot.PVT;
+ c.eau=base?41500:0;c.resp=base?40000*jt/30:0;c.vigilance=tot.PVT;
  const S=c.base+c.hs30+c.hs55+c.hs60+c.hs100+c.h25+c.h50+c.h100+c.ligne+c.anc+c.traction;
  c.brut=S+c.logement+c.eau+c.resp+c.vigilance;
  c.tauxCNSS=o.cnss===undefined||o.cnss===""?5:+o.cnss;
@@ -381,13 +381,13 @@ return `<h2>Heures supplémentaires</h2>${moisNav()}<h3>Heures travaillées par 
 <p class="note">Heures supplémentaires au-delà de 40 h, du lundi au dimanche. Les heures manquantes d’une semaine sont retenues sur les suivantes, sans passer au mois d’après. Une mise à disposition sans autre service compte 8 h. Une semaine entière de repos ne crée aucune heure à rattraper. Une semaine avec au moins un jour de congé ne doit aucune heure et annule les heures dues avant : seules les heures travaillées comptent.</p>
 <h3>Heures supplémentaires calculées</h3>${lignes([["À 30 % (jour ouvrable)",H(R.auto.hs30)],["À 55 % (dim. ou repos, jour)",H(R.auto.hs55)],["À 60 % (jour ouvrable, nuit)",H(R.auto.hs60)],["À 100 % (férié, ou nuit de dim./repos)",H(R.auto.hs100)]])}<p class="note">Indiquez le repos hebdomadaire dans le calendrier en ouvrant le jour concerné. Les autres jours de repos à domicile ne changent pas le taux.</p><details><summary>Corriger à la main (en heures)</summary><p class="note">Laissez vide pour garder le calcul automatique. Une correction ne modifie pas les heures à 25, 50 et 100 %.</p><div class="form">${inp("hs30","À 30 %")}${inp("hs55","À 55 %")}${inp("hs60","À 60 %")}${inp("hs100","À 100 %")}</div></details>
 <h3>Salaire fixe de ${mt}</h3><p class="note">La paie de fin ${mt} réunit le salaire fixe de ${mt} et les éléments variables de ${titreMois(ym)}. Saisissez ici les jours travaillés et les retenues de ${mt}.</p>
-<div class="form">${fix("jours","Nombre de jours travaillés (30 au maximum)",'min="0" max="30" step="1" inputmode="numeric" placeholder="30"')}</div><p class="note">Laissez vide pour 30 jours. Le salaire de base et l’indemnité de ligne sont payés au prorata de ce nombre. L’indemnité de logement reste fixe.</p>
+<div class="form">${fix("jours","Nombre de jours travaillés (30 au maximum)",'min="0" max="30" step="1" inputmode="numeric" placeholder="30"')}</div><p class="note">Laissez vide pour 30 jours. Le salaire de base, l’indemnité de ligne et l’indemnité de responsabilité sont payés au prorata de ce nombre. L’indemnité de logement reste fixe.</p>
 <h3>Retenues de ${mt} (FCFA)</h3><div class="form">${fix("logement","Retenue logement")}${fix("quinzaine","Acompte quinzaine")}${fix("sycat","Retenue SYCAT")}${fix("avance","Avance sur salaire")}${fix("rentree","Retenue rentrée scolaire")}${fix("mutuelle","Retenue mutuelle (5 000 si vide)")}${fix("fas","Retenue FAS")}${fix("credit","Retenue crédit")}${fix("acg","Retenue ACG-MCI (1 000 si vide)")}</div>
 <button class="principal" data-vue="5">Voir le calcul</button>`}
 
 function v5(R){const c=R.c,o=st.options;
 const opt=(k,l)=>`<label class="choix"><input type="checkbox" data-o="${k}" ${o[k]?"checked":""}>${l}</label>`;
-return `<h2>Calcul de la paie</h2>${moisNav()}<h3>Primes et indemnités</h3>${lignes([...[["30","hs30"],["55","hs55"],["60","hs60"],["100","hs100"]].map(([t,q])=>[`Heures sup à ${t} % (${H(R.hsup[q])})`,F(c[q])]),["Heures à 25 % (nuit)",F(c.h25)],["Heures à 50 % (dim./férié jour)",F(c.h50)],["Heures à 100 % (dim./férié nuit)",F(c.h100)],[`Indemnité de ligne (${c.jt}/30 j)`,F(c.ligne)],[`Prime d’ancienneté (${Math.round(R.anc.taux*100)} %)`,F(c.anc)],["Prime de traction",F(c.traction)],["Indemnité logement",F(c.logement)],["Eau et électricité",F(c.eau)],["Responsabilité",F(c.resp)],["Prime de vigilance",F(c.vigilance)],["Total brut",F(c.brut),"fort"]])}
+return `<h2>Calcul de la paie</h2>${moisNav()}<h3>Primes et indemnités</h3>${lignes([...[["30","hs30"],["55","hs55"],["60","hs60"],["100","hs100"]].map(([t,q])=>[`Heures sup à ${t} % (${H(R.hsup[q])})`,F(c[q])]),["Heures à 25 % (nuit)",F(c.h25)],["Heures à 50 % (dim./férié jour)",F(c.h50)],["Heures à 100 % (dim./férié nuit)",F(c.h100)],[`Indemnité de ligne (${c.jt}/30 j)`,F(c.ligne)],[`Prime d’ancienneté (${Math.round(R.anc.taux*100)} %)`,F(c.anc)],["Prime de traction",F(c.traction)],["Indemnité logement",F(c.logement)],["Eau et électricité",F(c.eau)],[`Responsabilité (${c.jt}/30 j)`,F(c.resp)],["Prime de vigilance",F(c.vigilance)],["Total brut",F(c.brut),"fort"]])}
 <h3>Cotisations et impôts</h3>${lignes([[`CNSS (${c.tauxCNSS} %)`,F(c.cnss)],["Avantage eau/élec (5 %)",F(c.avnat)],["CNAMGS (2 %)",F(c.cnamgs)],["Retraite complémentaire (3 %)",F(c.retraite)],["Avantage en nature (5 %)",F(c.aen)],["Base TCS",F(c.baseTCS)],["TCS (5 % au-delà de 150 000)",F(c.tcs)],["Q",F(c.Q)],["K (par part)",F(c.K)],["IRPP",F(c.irpp)],["Prime de panier",F(c.panier)]])}
 <h3>Règles à confirmer</h3><label for="o-cnss">Taux CNSS (%)</label><input id="o-cnss" type="number" min="0" step="0.1" inputmode="decimal" value="${esc(o.cnss??5)}" data-o="cnss">
 ${opt("xparts","Multiplier l’IRPP par le nombre de parts")}${opt("saisi","Utiliser le barème IRPP tel que saisi à l’origine")}
@@ -399,7 +399,7 @@ return{titre:"Paie de fin "+paie,periode:`Salaire fixe de ${paie} et éléments 
 note:`Les éléments variables ${de}${trav} (heures supplémentaires, heures à 25, 50 et 100 %, primes de traction et de vigilance, déplacement, panier) sont payés avec le salaire fixe à la fin du mois ${/^[aeiouyàâéèêîôû]/i.test(paie)?"d’":"de "}${paie}.`}}
 function bulletin(R){const p=st.profil,c=R.c;return{
 infos:[["Nom",p.nom||"-"],["Date d’embauche",p.embauche?p.embauche.split("-").reverse().join("/"):"-"],["Ancienneté",`${R.anc.ans} an(s) ${R.anc.mois} mois`],["Nombre de parts",String(p.parts)],["Catégorie",p.fonction==="ligne"?"6":"5"]],
-sections:[["Gains",[[`Salaire de base (${c.jt}/30 j)`,c.base],["Heures sup 30 %",c.hs30],["Heures sup 55 %",c.hs55],["Heures sup 60 %",c.hs60],["Heures sup 100 %",c.hs100],["Heures à 25 %",c.h25],["Heures à 50 %",c.h50],["Heures à 100 %",c.h100],[`Indemnité de ligne (${c.jt}/30 j)`,c.ligne],["Prime d’ancienneté",c.anc],["Prime de traction",c.traction],["Indemnité logement",c.logement],["Indemnité eau et électricité",c.eau],["Indemnité de responsabilité",c.resp],["Prime de vigilance",c.vigilance]],"Total brut",c.brut],
+sections:[["Gains",[[`Salaire de base (${c.jt}/30 j)`,c.base],["Heures sup 30 %",c.hs30],["Heures sup 55 %",c.hs55],["Heures sup 60 %",c.hs60],["Heures sup 100 %",c.hs100],["Heures à 25 %",c.h25],["Heures à 50 %",c.h50],["Heures à 100 %",c.h100],[`Indemnité de ligne (${c.jt}/30 j)`,c.ligne],["Prime d’ancienneté",c.anc],["Prime de traction",c.traction],["Indemnité logement",c.logement],["Indemnité eau et électricité",c.eau],[`Indemnité de responsabilité (${c.jt}/30 j)`,c.resp],["Prime de vigilance",c.vigilance]],"Total brut",c.brut],
 ["Hors brut",[["Déplacement",c.depl],["Prime de panier",c.panier]],"Total gains",c.gains],
 ["Pour information",[["Avantage en nature eau et électricité",c.avnat],["Avantage en nature",c.aen],["Base TCS mensuelle",c.baseTCS]]],
 ["Retenues",[["CNSS",c.cnss],["CNAMGS",c.cnamgs],["Retraite complémentaire",c.retraite],["Taxe complémentaire sur salaire",c.tcs],["IRPP",c.irpp],["Acompte quinzaine",c.quinzaine],["Avance sur salaire",c.avance],["Retenue logement",c.retLog],["Retenue mutuelle",c.mutuelle],["SYCAT",c.sycat],["Rentrée scolaire",c.rentree],["FAS",c.fas],["Crédit",c.credit],["Retenue ACG-MCI",c.acg]],"Total retenues",c.retenues]]}}
@@ -715,17 +715,25 @@ document.addEventListener("click",async e=>{const b=e.target.closest("button");i
   const r=await sb.rpc("decider",{p_id:b.dataset.id,p_action:b.dataset.decider});await gestion(r.error?"Action impossible. Réessayez.":"Enregistré.");scrollTo(0,0)}
 });
 document.addEventListener("change",async e=>{const id=e.target.dataset&&e.target.dataset.role;if(!id)return;const r=await sb.rpc("decider",{p_id:id,p_action:e.target.value});await gestion(r.error?"Action impossible. Réessayez.":"Rôle enregistré.");scrollTo(0,0)});
-document.addEventListener("visibilitychange",()=>{if(moi&&moi.proprietaire&&document.visibilityState==="visible")gestion()});
+document.addEventListener("visibilitychange",()=>{if(moi&&moi.proprietaire&&!$("#gestion").hidden&&document.visibilityState==="visible")gestion()});
+// Responsable également administrateur contrôle : l'onglet « Demandes » remplace la page affichée
+document.addEventListener("click",e=>{const b=e.target.closest("nav button");if(!b||!$("#onglet-demandes"))return;const d=b.id==="onglet-demandes";
+ $("#appli main").hidden=d;$("#choix-agent").hidden=d;$("#gestion").hidden=!d;
+ if(!d&&mode!=="agent")sb.from("profiles").select("id,nom").eq("statut","valide").eq("proprietaire",false).neq("id",moi.id).order("nom").then(r=>{if(!r.error){agents=r.data;listerAgents()}});
+ if(d){$("#alertes").innerHTML="";document.querySelectorAll("nav button").forEach(x=>x.setAttribute("aria-current",x===b?"page":"false"));gestion();scrollTo(0,0)}},false);
 async function entrer(id,choix){
  try{const profil=ok(await sb.from("profiles").select("id,nom,role,statut,proprietaire,matricule").eq("id",id).single());
   if(profil.statut!=="valide"){attente();return}
-  if(profil.proprietaire){moi=profil;$("#connexion").hidden=true;$("#appli").hidden=false;$("#qui").textContent=(moi.nom||"Compte")+" · Validation des demandes";
+  if(profil.proprietaire&&profil.role==="admin")choix="admin";
+  else if(profil.proprietaire){moi=profil;$("#connexion").hidden=true;$("#appli").hidden=false;$("#qui").textContent=(moi.nom||"Compte")+" · Validation des demandes";
    $("#appli nav").hidden=true;$("#appli main").hidden=true;$("#choix-agent").hidden=true;gestion();return}
   if(choix!=="agent"&&profil.role!==choix){await sb.auth.signOut();ecran("Ce compte n’a pas le rôle « "+ROLES[choix]+" ». Connectez-vous en tant qu’Agent ou avec votre rôle.");return}
   if(!profil.matricule){demanderMatricule(id,choix,profil.nom);return}
   moi=profil;mode=choix;try{localStorage.setItem("paie-mode",mode)}catch(x){}
   $("#connexion").hidden=true;$("#appli").hidden=false;$("#qui").textContent=(moi.nom||"Compte")+" · "+ROLES[mode]+" · "+moi.matricule;
   document.querySelectorAll("nav button").forEach(b=>b.hidden=mode==="admin"?!["2","7"].includes(b.dataset.vue):mode!=="agent"&&b.dataset.vue!=="7");
+  if(moi.proprietaire&&!$("#onglet-demandes")){$("#qui").textContent=(moi.nom||"Compte")+" · Responsable et "+ROLES[mode]+" · "+moi.matricule;
+   $('nav button[data-vue="7"]').insertAdjacentHTML("afterend",'<button id="onglet-demandes">Demandes</button>')}
   if(mode!=="agent"){vue=mode==="admin"?2:7;cible=null;
    agents=ok(await sb.from("profiles").select("id,nom").eq("statut","valide").eq("proprietaire",false).neq("id",moi.id).order("nom"));
    $("#choix-agent").hidden=false;await listerAgents();

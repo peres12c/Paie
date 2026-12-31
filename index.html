@@ -104,7 +104,9 @@ function periode(ym){const [y,m]=ym.split("-").map(Number),premier=new Date(y,m-
 const semaineISO=d=>{const t=addJ(d,3-((d.getDay()+6)%7));return 1+Math.floor(Math.round((t-new Date(t.getFullYear(),0,1,12))/864e5)/7)};
 const moisDe=d=>{const s=addJ(d,5-((d.getDay()+6)%7));return s.getFullYear()+"-"+pad(s.getMonth()+1)};
 const min=t=>{const m=/^(\d{1,2}):(\d{2})$/.exec(t||"");return m?+m[1]*60+ +m[2]:null};
-const duree=s=>{const a=min(s.hd),b=min(s.hf);return a===null||b===null?0:((b-a+1440)%1440)/60};
+// Nombre de jours entre le début et la fin : saisi (date de fin) ou, à défaut, 1 si le service passe minuit
+const nbj=s=>Number.isInteger(s.nj)?s.nj:(min(s.hd)!==null&&min(s.hf)!==null&&min(s.hf)<min(s.hd)?1:0);
+const duree=s=>{const a=min(s.hd),b=min(s.hf);return a===null||b===null?0:Math.max(0,nbj(s)*1440+b-a)/60};
 function jour(dateStr,days,p){
  const [y,mo,da]=dateStr.split("-").map(Number),date=new Date(y,mo-1,da,12),j=days[dateStr]||{};
  const r={HT:0,HN:0,DFJ:0,DFN:0,TRPT:0,HB:0,PVT:0,FONCTION:0,KM:0,MVRE:0,PANIER:0};
@@ -126,7 +128,10 @@ function jour(dateStr,days,p){
  if(liste.some(s=>s.type==="dispo")&&!liste.some(s=>TRAVAIL.includes(s.type)))r.HT=8;
  return r;
 }
-const suiteDe=(days,k)=>{const [y,m,d]=k.split("-").map(Number);return((days[iso(addJ(new Date(y,m-1,d,12),-1))]||{}).services||[]).filter(s=>TRAVAIL.includes(s.type)&&min(s.hd)!==null&&min(s.hf)>0&&min(s.hf)<min(s.hd))};
+const suiteDe=(days,k)=>{const [y,m,d]=k.split("-").map(Number),res=[];
+ for(let n=7;n>=1;n--){const k0=iso(addJ(new Date(y,m-1,d,12),-n));
+  for(const s of ((days[k0]||{}).services||[]))if(TRAVAIL.includes(s.type)&&min(s.hd)!==null&&min(s.hf)!==null&&(nbj(s)>n||(nbj(s)===n&&min(s.hf)>0)))res.push({...s,debut:k0})}
+ return res};
 const SEUIL=40*60;
 // Mise à disposition : horaire fixe
 const DISPO={hd:"06:00",hf:"14:00"};
@@ -189,11 +194,12 @@ function deplacement(days,loc,debut,fin){
    if(g!==loc){gares.add(g);if(!dehors){dehors=true;depuis=0;gare=g}}
    else if(!services.length&&!reste.length){if(dehors)retour=true;dehors=false;depuis=null;gare=loc}}
   const aVenir=[];
-  for(const x of reste){enService=true;gares.add(x.s.de);arrivee(x.s,x.t)}
+  for(const x of reste){enService=true;gares.add(x.s.de);if(x.j>1){gares.add(x.s.a);aVenir.push({...x,j:x.j-1})}else arrivee(x.s,x.t)}
   for(const s of services){enService=true;const a=min(s.hd),b=min(s.hf);gares.add(s.de);gares.add(s.a);
    if(s.de===loc&&s.a!==loc)partir(a);
    else if(s.de!==loc&&!dehors){dehors=true;depuis=0}
-   if(b>a||b===0){if(s.a!==loc)arriveLeJour=true;arrivee(s,b||1440)}else aVenir.push({s,t:b});
+   let j=nbj(s),t=b;if(j>0&&t===0){j--;t=1440}
+   if(!j){if(s.a!==loc)arriveLeJour=true;arrivee(s,t||1440)}else aVenir.push({s,t,j});
   }
   reste=aVenir;
   if(dehors)total+=1440-depuis;
@@ -270,13 +276,14 @@ const onde=(x1,x2,y)=>{let d=`M${x1} ${y}`,h=-4;for(let x=x1;x<x2;x+=6,h=-h){con
 const trait=(t,x1,x2,y)=>`<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="${GR[t][1]}" stroke-width="4" ${GR[t][2]?`stroke-dasharray="${GR[t][2]}"`:""}/>`+(t==="dispo"?`<path d="${onde(x1,x2,y-7)}" fill="none" stroke="${GR[t][1]}" stroke-width="1.6"/>`:"");
 function segments(){
  const P=periode(ym),n=P.length,lignes=Array.from({length:n},()=>[]),sans=[];
- for(let i=0;i<=n;i++){const d=addJ(P[0],i-1),jour=d.getDate();
+ for(let i=-6;i<=n;i++){const d=addJ(P[0],i-1),jour=d.getDate();
   for(const s of ((st.days[iso(d)]||{}).services||[])){if(!GR[s.type])continue;
-   const h=s.type==="dispo"?DISPO:s,a=min(h.hd),b=min(h.hf);
-   if(a===null||b===null||a===b){if(i)sans.push(`${jour} : ${GR[s.type][0]}`);continue}
-   const passe=b!==0&&b<a,fin=passe?1440:b||1440,numSuite=passe&&i<n&&(i===0||b>1440-a);
-   if(i)lignes[i-1].push({s,a,b:fin,g:true,d:!passe,sort:passe,num:!numSuite});
-   if(passe&&i<n)lignes[i].push({s,a:0,b,g:false,d:true,entre:true,num:numSuite});
+   const h=s.type==="dispo"?DISPO:s,a=min(h.hd),b=min(h.hf),nj=a===null||b===null?0:nbj(h);
+   if(a===null||b===null||nj*1440+b-a<=0){if(i>0)sans.push(`${jour} : ${GR[s.type][0]}`);continue}
+   const der=b===0&&nj>0?nj-1:nj,fin=b===0&&nj>0?1440:b||1440;
+   const bouts=Array.from({length:der+1},(_,t)=>({li:i-1+t,a:t?0:a,b:t===der?fin:1440,g:!t,d:t===der,sort:t<der,entre:t>0})).filter(x=>x.li>=0&&x.li<n);
+   const large=bouts.reduce((m,x)=>!m||x.b-x.a>m.b-m.a?x:m,null);
+   for(const x of bouts){const {li,...it}=x;lignes[li].push({s,...it,num:x===large})}
   }}
  return{lignes,sans,P};
 }
@@ -321,7 +328,7 @@ const lignes=rows=>'<table class="kv">'+rows.map(([a,b,cl])=>`<tr class="${cl||"
 const court=d=>d.toLocaleDateString("fr-FR",{day:"numeric",month:"short"});
 const bornes=()=>{const P=periode(ym);return"Du "+court(P[0])+" au "+court(P[P.length-1])};
 const chip=t=>`<span class="chip s-${t}" title="${SERV[t][0]}">${SERV[t][1]}</span>`;
-const chipSuite=s=>`<span class="chip suite s-${s.type}" title="Suite du service de la veille">↪ ${SERV[s.type][1]}</span>`;
+const chipSuite=s=>`<span class="chip suite s-${s.type}" title="Suite d’un service commencé avant">↪ ${SERV[s.type][1]}</span>`;
 const legende=()=>'<div class="legende">'+Object.keys(SERV).map(t=>`<span>${chip(t)} ${SERV[t][0]}</span>`).join("")+"<span>↪ Suite du service de la veille</span></div>";
 const moisNav=()=>`<div class="mois"><button data-mois="-1" aria-label="Mois précédent">‹</button><strong>${nomMois()}<br><small>${bornes()}</small></strong><button data-mois="1" aria-label="Mois suivant">›</button></div>`;
 const champ=(id,label,type,val,extra="")=>`<label for="${id}">${label}</label><input id="${id}" type="${type}" value="${esc(val)}" ${extra}>`;
@@ -440,7 +447,7 @@ el.innerHTML=`<div class="boite" role="dialog" aria-modal="true" aria-label="${t
 <label class="choix"><input type="checkbox" id="ferie" ${ferie(date,st.days)?"checked":""}>Jour férié</label>
 <label class="choix"><input type="checkbox" id="hebdo" ${j.hebdo?"checked":""}>Repos hebdomadaire (un seul par semaine)</label>
 <div class="types">${Object.keys(SERV).map(t=>`<button data-add="${t}">${chip(t)} + ${SERV[t][0]}</button>`).join("")}</div>
-${suiteDe(st.days,sel).map(s=>`<p class="avert">${chipSuite(s)} Suite du service commencé la veille à ${esc(s.hd)}, terminé à ${esc(s.hf)}. Pour le modifier, ouvrez le jour précédent.</p>`).join("")}
+${suiteDe(st.days,sel).map(s=>`<p class="avert">${chipSuite(s)} Suite du service commencé le ${court(new Date(s.debut+"T12:00"))} à ${esc(s.hd)}, terminé à ${esc(s.hf)}. Pour le modifier, ouvrez son jour de début.</p>`).join("")}
 ${j.services.length?"":'<p class="note">Touchez un service pour l’ajouter. Plusieurs services sont possibles.</p>'}
 ${j.services.map((s,i)=>`<section class="serv"><div class="tete"><h3>${chip(s.type)} ${SERV[s.type][0]}</h3><button data-suppr="${i}">Retirer</button></div>${TRAVAIL.includes(s.type)||s.type==="dispo"?`${s.type==="dispo"?'<p class="note">Horaire automatique : 06h00 à 14h00 (8 h). Indiquez seulement les gares.</p>':""}<div class="form">
 <label for="de${i}">Départ</label><select id="de${i}" data-s="${i}.de">${opts(Object.keys(GARES),s.de,"Choisir")}</select>
@@ -448,7 +455,7 @@ ${j.services.map((s,i)=>`<section class="serv"><div class="tete"><h3>${chip(s.ty
 ${s.type==="dispo"?"":`${champ("num"+i,"Numéro du service","text",s.num||"",`data-s="${i}.num"`)}
 ${champ("eng"+i,"Engin moteur","text",s.engin||"",`data-s="${i}.engin"`)}
 ${champ("hd"+i,"Heure de début","time",s.hd||"",`data-s="${i}.hd"`)}
-${champ("hf"+i,"Heure de fin","time",s.hf||"",`data-s="${i}.hf"`)}`}</div>`:""}</section>`).join("")}</div>`;
+${champ("hf"+i,"Heure de fin","time",s.hf||"",`data-s="${i}.hf"`)}${s.type==="train"||s.type==="travaux"?champ("df"+i,"Date de fin de service (obligatoire)","date",Number.isInteger(s.nj)?iso(addJ(new Date(sel+"T12:00"),s.nj)):"",`data-s="${i}.df" min="${sel}" max="${iso(addJ(new Date(sel+"T12:00"),7))}" required`):""}`}</div>`:""}</section>`).join("")}</div>`;
 el.hidden=false}
 const jourSel=()=>st.days[sel]||(st.days[sel]={services:[]});
 
@@ -472,10 +479,18 @@ else if(b.id==="exp"){const t=$("#sauv");t.value=JSON.stringify(st);const sel2=(
 else if(b.id==="imp"){try{const s=JSON.parse($("#sauv").value);if(!s.profil||!s.days)throw 0;st=Object.assign(vide(),s);save();rendu()}catch(x){$("#msg").textContent="Sauvegarde illisible. Collez le texte complet."}}
 });
 document.addEventListener("change",e=>{if(e.target.id==="o-cnss")rendu()});
+// Train et train travaux : la date de fin est obligatoire dès que l'heure de fin est saisie
+document.addEventListener("click",e=>{const b=e.target.closest("[data-fermer]");if(!b)return;
+ const n=((st.days[sel]||{}).services||[]).findIndex((s,i)=>{const c=document.querySelector("#df"+i);
+  return c&&!c.disabled&&(s.type==="train"||s.type==="travaux")&&s.hf&&(!Number.isInteger(s.nj)||duree(s)<=0)});
+ if(n<0)return;e.preventDefault();e.stopImmediatePropagation();
+ const c=document.querySelector("#df"+n);let m=document.querySelector("#msg-df");if(!m){m=document.createElement("p");m.id="msg-df";m.className="avert";m.setAttribute("role","alert")}
+ c.after(m);m.textContent=c.value?"La fin doit être après le début : vérifiez la date et l’heure de fin.":"Indiquez la date de fin de service.";c.scrollIntoView({block:"center"});c.focus()},true);
 document.addEventListener("input",e=>{const t=e.target,d=t.dataset;
 if(d.p){st.profil[d.p]=t.value;save()}
 else if(d.m){if(d.m==="jours"&&t.value!==""){const n=Math.min(30,Math.max(0,Math.round(+t.value||0)));if(String(n)!==t.value)t.value=n}const cle=d.mm||ym;(st.mois[cle]||(st.mois[cle]={}))[d.m]=t.value;save()}
-else if(d.s){const [i,c]=d.s.split(".");jourSel().services[+i][c]=t.value;save()}
+else if(d.s){const [i,c]=d.s.split("."),sv=jourSel().services[+i];
+ if(c==="df"){const n=t.value?Math.round((new Date(t.value+"T12:00")-new Date(sel+"T12:00"))/864e5):-1;if(n>=0&&n<=7)sv.nj=n;else delete sv.nj}else sv[c]=t.value;save()}
 else if(d.o){st.options[d.o]=t.type==="checkbox"?t.checked:t.value;save();if(t.type==="checkbox")rendu()}
 else if(t.id==="hebdo"){const [y,m,d]=sel.split("-").map(Number),x=new Date(y,m-1,d,12),lundi=addJ(x,-((x.getDay()+6)%7));
  for(let i=0;i<7;i++){const a=st.days[iso(addJ(lundi,i))];if(a)delete a.hebdo}jourSel().hebdo=t.checked;save()}
@@ -583,11 +598,12 @@ function propreJour(j){const r={services:[]};if(!j||typeof j!=="object")return r
  for(const s of Array.isArray(j.services)?j.services:[]){if(!s||!Object.prototype.hasOwnProperty.call(SERV,s.type))continue;const x={type:s.type};
   for(const c of ["de","a"])if(Object.prototype.hasOwnProperty.call(GARES,s[c]))x[c]=s[c];
   for(const c of ["hd","hf"])if(HEURE.test(s[c]))x[c]=s[c];
+  if(Number.isInteger(s.nj)&&s.nj>=0&&s.nj<=7)x.nj=s.nj;
   for(const c of ["num","engin"])if(s[c])x[c]=String(s[c]).slice(0,30);
   r.services.push(x)}
  if(j.hebdo)r.hebdo=true;if(typeof j.ferie==="boolean")r.ferie=j.ferie;return r}
 const canon=j=>{const p=propreJour(j);return p.services.length||p.hebdo||p.ferie!==undefined?JSON.stringify(p):""};
-const resume=j=>{const p=propreJour(j);const l=p.services.map(s=>[SERV[s.type][0],s.num,s.de&&s.a?s.de+" → "+s.a:"",s.hd?s.hd+" – "+(s.hf||"?"):""].filter(Boolean).join(" "));if(p.hebdo)l.push("repos hebdomadaire");if(p.ferie!==undefined)l.push(p.ferie?"jour férié":"non férié");return l.join(" ; ")||"aucun service"};
+const resume=j=>{const p=propreJour(j);const l=p.services.map(s=>[SERV[s.type][0],s.num,s.de&&s.a?s.de+" → "+s.a:"",s.hd?s.hd+" – "+(s.hf||"?")+(s.nj?" (+"+s.nj+" j)":""):""].filter(Boolean).join(" "));if(p.hebdo)l.push("repos hebdomadaire");if(p.ferie!==undefined)l.push(p.ferie?"jour férié":"non férié");return l.join(" ; ")||"aucun service"};
 const dire=(m,erreur)=>{const e=$("#etat");e.textContent=m;e.hidden=!m;e.dataset.erreur=erreur?"1":""};
 const ok=r=>{if(r.error)throw r.error;return r.data};
 const ROLES={agent:"Agent",admin:"Administrateur contrôle",referent:"Référent",departement:"Départemental"};

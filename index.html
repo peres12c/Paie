@@ -114,6 +114,7 @@ function jour(dateStr,days,p){
  for(const s of (j.services||[])){
   if(!TRAVAIL.includes(s.type))continue;
   const h=duree(s),deb=min(s.hd);
+  // Vigilance : une par service, mais une seule pour les services du même jour ; fonction : une par journée de service
   if(s.type!=="vehicule"){r.PVT=ligne?4800:3000;r.FONCTION=ligne?4000:2500}
   r.HT+=h;
   if(deb!==null){for(let t=deb;t<deb+Math.round(h*60);t++){
@@ -124,6 +125,8 @@ function jour(dateStr,days,p){
   }
   if(s.type==="manoeuvre"){r.MVRE+=h;if(deb!==null&&h>0&&deb>=360&&deb+h*60<=900)r.PANIER=1}
  }
+ // Service de plus de 24 h : la fonction est due aussi les jours suivants
+ if(suiteDe(days,dateStr).some(s=>s.type!=="vehicule"&&duree(s)>24))r.FONCTION=ligne?4000:2500;
  const liste=j.services||[];
  if(liste.some(s=>s.type==="dispo")&&!liste.some(s=>TRAVAIL.includes(s.type)))r.HT=8;
  return r;
@@ -380,7 +383,7 @@ return `<h2>Récapitulatif</h2>${moisNav()}<h3>Informations</h3>${lignes([["Nom"
 <h3>Calendrier</h3><div class="minical">${cal}</div>${legende()}
 <h3>Répartition des services</h3><table class="pct">${pct}</table>
 <h3>Primes par jour</h3>${det?`<div class="defile"><table class="grille"><tr><th>Jour</th><th>Services</th>${cols.map(c=>`<th>${c}</th>`).join("")}</tr>${det}</table></div>`:'<p class="note">Aucun service saisi pour ce mois.</p>'}
-<p class="note">Un service qui passe minuit apparaît sur les deux jours. Ses heures et ses primes sont portées sur le jour de départ. HB compte le temps hors résidence, du départ au retour. Saisissez chaque trajet, retour compris.</p><h3>Totaux du mois</h3>${lignes(cols.filter(c=>c!=="HT").map(c=>["Total "+c,f(c,R.tot[c])]))}
+<p class="note">Un service qui passe minuit apparaît sur les deux jours. Ses heures et ses primes sont portées sur le jour de départ ; au-delà de 24 h, la prime de fonction est due pour chaque journée. HB compte le temps hors résidence, du départ au retour. Saisissez chaque trajet, retour compris.</p><h3>Totaux du mois</h3>${lignes(cols.filter(c=>c!=="HT").map(c=>["Total "+c,f(c,R.tot[c])]))}
 <h3>Montants</h3>${lignes([["Déplacement",F(R.c.depl)],["Prime de traction",F(R.c.traction)],["Prime de vigilance",F(R.c.vigilance)]])}`}
 
 function v4(R){const m=st.mois[ym]||{};
@@ -520,7 +523,7 @@ function bilan(){const fige=(signe(sigs,ym,"referent")||{}).fiche;
   lignes:[["Jours travaillés",R.c.jtTravail+" / 30"],["Heures travaillées (HT)",H(t.HT)],["Heures de nuit (HN)",H(t.HN)],["Dim./férié jour (DFJ)",H(t.DFJ)],["Dim./férié nuit (DFN)",H(t.DFN)],
    ["Heures sup 30 %"+f("hs30"),H(R.hsup.hs30)],["Heures sup 55 %"+f("hs55"),H(R.hsup.hs55)],["Heures sup 60 %"+f("hs60"),H(R.hsup.hs60)],["Heures sup 100 %"+f("hs100"),H(R.hsup.hs100)],
    ["Temps hors résidence (HB)",H(t.HB)],["Manœuvre (MVRE)",H(t.MVRE)],["Kilomètres (KM)",F(t.KM)],["Jours de transport (TRPT)",String(n("TRPT"))],
-   ["Jours avec prime de vigilance (PVT)",String(n("PVT"))],["Jours avec prime de fonction",String(n("FONCTION"))],["Paniers"+f("panier"),String(t.PANIER)],["Déplacement (FCFA)"+f("depl"),F(R.c.depl)]]}}
+   ["Primes de vigilance (PVT)",String(Math.round(t.PVT/(x.profil.fonction==="ligne"?4800:3000)))],["Jours avec prime de fonction",String(n("FONCTION"))],["Paniers"+f("panier"),String(t.PANIER)],["Déplacement (FCFA)"+f("depl"),F(R.c.depl)]]}}
 
 function completer(){
  const s=$("#agent");if(mode!=="agent"&&s.dataset.mois!==ym)listerAgents();

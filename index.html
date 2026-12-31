@@ -180,6 +180,9 @@ function deplacement(days,loc,debut,fin){
   const partir=(t)=>{if(!dehors){dehors=true;depuis=t;depart=true}};
   const rentrer=(t)=>{if(dehors){total+=t-depuis;dehors=false;depuis=null;retour=true}};
   const arrivee=(s,t)=>{gare=s.a;gares.add(s.a);if(s.a===loc)rentrer(t);else if(!dehors){dehors=true;depuis=0}};
+  // Manœuvre à Essassa d'un agent d'Owendo : forfait de 10 h de HB, puis retour à la résidence
+  if(loc==="Owendo"&&!reste.length&&services.length&&services.every(s=>s.type==="manoeuvre"&&s.de==="Essassa"&&s.a==="Essassa")){
+   res[k]={HB:10,TRPT:1000};dehors=false;gare=loc;continue}
   // La gare d'une mise à disposition situe l'agent : hors résidence, la journée compte en entier
   const md=tous.find(s=>s.type==="dispo"&&s.de);
   if(md){const g=md.de!==loc?md.de:md.a||loc;

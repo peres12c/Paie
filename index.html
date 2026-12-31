@@ -455,7 +455,7 @@ ${j.services.map((s,i)=>`<section class="serv"><div class="tete"><h3>${chip(s.ty
 ${s.type==="dispo"?"":`${champ("num"+i,"Numéro du service","text",s.num||"",`data-s="${i}.num"`)}
 ${champ("eng"+i,"Engin moteur","text",s.engin||"",`data-s="${i}.engin"`)}
 ${champ("hd"+i,"Heure de début","time",s.hd||"",`data-s="${i}.hd"`)}
-${champ("hf"+i,"Heure de fin","time",s.hf||"",`data-s="${i}.hf"`)}${s.type==="train"||s.type==="travaux"?champ("df"+i,"Date de fin de service (obligatoire)","date",Number.isInteger(s.nj)?iso(addJ(new Date(sel+"T12:00"),s.nj)):"",`data-s="${i}.df" min="${sel}" max="${iso(addJ(new Date(sel+"T12:00"),7))}" required`):""}`}</div>`:""}</section>`).join("")}</div>`;
+${champ("hf"+i,"Heure de fin","time",s.hf||"",`data-s="${i}.hf"`)}${["train","travaux","vehicule"].includes(s.type)?champ("df"+i,"Date de fin de service (obligatoire)","date",Number.isInteger(s.nj)?iso(addJ(new Date(sel+"T12:00"),s.nj)):"",`data-s="${i}.df" min="${sel}" max="${iso(addJ(new Date(sel+"T12:00"),7))}" required`):""}`}</div>`:""}</section>`).join("")}</div>`;
 el.hidden=false}
 const jourSel=()=>st.days[sel]||(st.days[sel]={services:[]});
 
@@ -479,10 +479,10 @@ else if(b.id==="exp"){const t=$("#sauv");t.value=JSON.stringify(st);const sel2=(
 else if(b.id==="imp"){try{const s=JSON.parse($("#sauv").value);if(!s.profil||!s.days)throw 0;st=Object.assign(vide(),s);save();rendu()}catch(x){$("#msg").textContent="Sauvegarde illisible. Collez le texte complet."}}
 });
 document.addEventListener("change",e=>{if(e.target.id==="o-cnss")rendu()});
-// Train et train travaux : la date de fin est obligatoire dès que l'heure de fin est saisie
+// Train, train travaux et voyage en véhicule : la date de fin est obligatoire dès que l'heure de fin est saisie
 document.addEventListener("click",e=>{const b=e.target.closest("[data-fermer]");if(!b)return;
  const n=((st.days[sel]||{}).services||[]).findIndex((s,i)=>{const c=document.querySelector("#df"+i);
-  return c&&!c.disabled&&(s.type==="train"||s.type==="travaux")&&s.hf&&(!Number.isInteger(s.nj)||duree(s)<=0)});
+  return c&&!c.disabled&&["train","travaux","vehicule"].includes(s.type)&&s.hf&&(!Number.isInteger(s.nj)||duree(s)<=0)});
  if(n<0)return;e.preventDefault();e.stopImmediatePropagation();
  const c=document.querySelector("#df"+n);let m=document.querySelector("#msg-df");if(!m){m=document.createElement("p");m.id="msg-df";m.className="avert";m.setAttribute("role","alert")}
  c.after(m);m.textContent=c.value?"La fin doit être après le début : vérifiez la date et l’heure de fin.":"Indiquez la date de fin de service.";c.scrollIntoView({block:"center"});c.focus()},true);
